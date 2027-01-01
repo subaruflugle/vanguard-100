@@ -862,7 +862,7 @@ scene.add(ambLight, dirLight);
 // Viewmodel (Weapon in front of camera)
 const weaponGroup = new THREE.Group();
 camera.add(weaponGroup);
-const vmLight = new THREE.PointLight(0xffffff, 1.6, 4);
+const vmLight = new THREE.PointLight(0xffffff, 4.5, 5);
 vmLight.position.set(0.35, 0.1, 0.15);
 camera.add(vmLight);
 const muzzleFlash = new THREE.Mesh(
@@ -876,72 +876,179 @@ muzzleLight.position.set(0.3, -0.2, -0.9);
 camera.add(muzzleLight);
 
 function rebuildWeaponModel(w) {
-  while (weaponGroup.children.length > 1) weaponGroup.remove(weaponGroup.children[1]);
-  const mat = new THREE.MeshStandardMaterial({ color: w.color, metalness: 0.7, roughness: 0.3 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.5, roughness: 0.55 });
+  // Clear previous viewmodel meshes before rebuilding
+  while (weaponGroup.children.length > 1) {
+    const child = weaponGroup.children[0];
+    if (child.geometry) child.geometry.dispose();
+    weaponGroup.remove(child);
+  }
+
+  const mat = new THREE.MeshStandardMaterial({
+    color: (w && w.color) || 0x555b62,
+    roughness: 0.42,
+    metalness: 0.72,
+  });
+  const dark = new THREE.MeshStandardMaterial({
+    color: 0x1e2226,
+    roughness: 0.65,
+    metalness: 0.35,
+  });
+
   const g = new THREE.Group();
-  const id = w.id;
-  const len = id === 'pistol' ? 0.34 : id === 'smg' ? 0.5 : id === 'shotgun' ? 0.7 : id === 'rifle' ? 0.66 : 0.78;
-  const rad = id === 'rocket' ? 0.085 : id === 'shotgun' ? 0.055 : 0.045;
+  let len = 0.55;
+  let rad = 0.02;
 
-  const recv = new THREE.Mesh(new THREE.BoxGeometry(rad * 2.2, rad * 2.6, len), mat);
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.55, rad * 0.55, len * 0.8, 10), dark);
-  barrel.rotation.x = Math.PI / 2; barrel.position.set(0, rad * 0.25, -len * 0.75);
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(rad * 1.6, rad * 3.4, rad * 2.0), dark);
-  grip.position.set(0, -rad * 2.2, len * 0.18); grip.rotation.x = 0.28;
-  g.add(recv, barrel, grip);
+  const addBox = (sx, sy, sz, px, py, pz, useDark = false, rx = 0, ry = 0, rz = 0) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), useDark ? dark : mat);
+    mesh.position.set(px, py, pz);
+    mesh.rotation.set(rx, ry, rz);
+    g.add(mesh);
+    return mesh;
+  };
 
-  if (id === 'smg' || id === 'rifle') {
-    const mag = new THREE.Mesh(new THREE.BoxGeometry(rad * 1.4, rad * 3.6, rad * 2.2), dark);
-    mag.position.set(0, -rad * 2.4, -len * 0.05); mag.rotation.x = -0.12; g.add(mag);
-    const stock = new THREE.Mesh(new THREE.BoxGeometry(rad * 1.7, rad * 2.0, len * 0.35), mat);
-    stock.position.set(0, -rad * 0.2, len * 0.78); g.add(stock);
-  }
-  if (id === 'rifle') {
-    const scope = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.9, rad * 0.9, len * 0.4, 10), dark);
-    scope.rotation.x = Math.PI / 2; scope.position.set(0, rad * 2.3, -len * 0.1); g.add(scope);
-  }
-  if (id === 'shotgun') {
-    const pump = new THREE.Mesh(new THREE.BoxGeometry(rad * 3.0, rad * 2.4, len * 0.28), mat);
-    pump.position.set(0, -rad * 1.7, -len * 0.3); g.add(pump);
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.8, rad * 0.8, len * 0.7, 10), dark);
-    tube.rotation.x = Math.PI / 2; tube.position.set(0, -rad * 1.2, -len * 0.42); g.add(tube);
-  }
-  if (id === 'rocket') {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(rad * 1.5, rad * 2.4, 12), dark);
-    cone.rotation.x = -Math.PI / 2; cone.position.set(0, 0, -len * 0.62); g.add(cone);
-    const sight = new THREE.Mesh(new THREE.BoxGeometry(rad * 0.6, rad * 2.0, rad * 0.6), dark);
-    sight.position.set(0, rad * 2.4, -len * 0.1); g.add(sight);
-  }
-  if (id === 'sniper') {
-    const longBarrel = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.5, rad * 0.5, len * 1.25, 10), dark);
-    longBarrel.rotation.x = Math.PI / 2; longBarrel.position.set(0, rad * 0.3, -len * 0.95); g.add(longBarrel);
-    const scope = new THREE.Mesh(new THREE.CylinderGeometry(rad * 1.0, rad * 1.0, len * 0.5, 12), dark);
-    scope.rotation.x = Math.PI / 2; scope.position.set(0, rad * 2.4, -len * 0.12); g.add(scope);
-    const stock = new THREE.Mesh(new THREE.BoxGeometry(rad * 1.8, rad * 2.4, len * 0.5), mat);
-    stock.position.set(0, -rad * 0.4, len * 0.85); g.add(stock);
-  }
-  if (id === 'minigun') {
-    for (let b = 0; b < 5; b++) {
-      const a = (b / 5) * Math.PI * 2;
-      const bbl = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.32, rad * 0.32, len * 1.1, 8), dark);
-      bbl.rotation.x = Math.PI / 2;
-      bbl.position.set(Math.cos(a) * rad * 1.5, rad * 0.2 + Math.sin(a) * rad * 1.5, -len * 0.75);
-      g.add(bbl);
+  const addCyl = (rTop, rBot, h, segs, px, py, pz, useDark = false, rx = 0, ry = 0, rz = 0) => {
+    const mesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(rTop, rBot, h, segs),
+      useDark ? dark : mat
+    );
+    mesh.position.set(px, py, pz);
+    mesh.rotation.set(rx, ry, rz);
+    g.add(mesh);
+    return mesh;
+  };
+
+  switch (w.id) {
+    case 'pistol': {
+      len = 0.34;
+      rad = 0.015;
+      // Compact slide & barrel
+      addBox(0.056, 0.052, len, 0, 0.035, -len * 0.42);
+      addCyl(rad, rad, 0.06, 12, 0, 0.04, -len * 0.92, true, Math.PI / 2, 0, 0);
+      // Frame & grip
+      addBox(0.048, 0.026, len * 0.85, 0, 0.004, -len * 0.4, true);
+      addBox(0.046, 0.145, 0.064, 0, -0.075, -0.04, true, -0.22, 0, 0);
+      // Trigger guard
+      addBox(0.024, 0.012, 0.075, 0, -0.036, -0.11, true);
+      addBox(0.024, 0.032, 0.012, 0, -0.022, -0.142, true);
+      break;
     }
-    const drum = new THREE.Mesh(new THREE.CylinderGeometry(rad * 3.0, rad * 3.0, rad * 2.4, 14), mat);
-    drum.rotation.x = Math.PI / 2; drum.position.set(0, -rad * 0.4, len * 0.35); g.add(drum);
-  }
-  if (id === 'pistol') {
-    const slide = new THREE.Mesh(new THREE.BoxGeometry(rad * 2.4, rad * 1.0, len * 0.9), dark);
-    slide.position.set(0, rad * 1.5, -len * 0.05); g.add(slide);
+
+    case 'smg': {
+      len = 0.46;
+      rad = 0.016;
+      // Short receiver & barrel shroud
+      addBox(0.064, 0.072, len * 0.72, 0, 0.03, -len * 0.35);
+      addCyl(rad, rad, len * 0.34, 12, 0, 0.035, -len * 0.82, true, Math.PI / 2, 0, 0);
+      // Grip & vertical stick magazine
+      addBox(0.05, 0.135, 0.064, 0, -0.072, -0.04, true, -0.18, 0, 0);
+      addBox(0.038, 0.195, 0.052, 0, -0.085, -0.19, true, 0.04, 0, 0);
+      // Stubby stock
+      addBox(0.054, 0.075, 0.13, 0, 0.015, 0.055, true);
+      break;
+    }
+
+    case 'shotgun': {
+      len = 0.84;
+      rad = 0.022;
+      // Long barrel & wide muzzle choke
+      addCyl(rad * 0.92, rad, len * 0.78, 14, 0, 0.038, -len * 0.48, true, Math.PI / 2, 0, 0);
+      addCyl(rad * 1.45, rad * 1.15, 0.075, 14, 0, 0.038, -len * 0.88, false, Math.PI / 2, 0, 0);
+      // Receiver & stock
+      addBox(0.068, 0.078, 0.24, 0, 0.025, -0.08);
+      addBox(0.056, 0.11, 0.28, 0, -0.015, 0.16, true, 0.14, 0, 0);
+      addBox(0.05, 0.125, 0.065, 0, -0.07, -0.03, true, -0.2, 0, 0);
+      // Pump forend
+      addBox(0.078, 0.062, 0.21, 0, -0.008, -0.46, true);
+      break;
+    }
+
+    case 'rifle': {
+      len = 0.74;
+      rad = 0.017;
+      // Receiver, handguard & barrel
+      addBox(0.066, 0.08, 0.28, 0, 0.028, -0.12);
+      addBox(0.064, 0.068, 0.28, 0, 0.024, -0.39, true);
+      addCyl(rad, rad, len * 0.42, 12, 0, 0.032, -len * 0.78, true, Math.PI / 2, 0, 0);
+      // Carry handle on top rail
+      addBox(0.036, 0.014, 0.21, 0, 0.098, -0.14);
+      addBox(0.034, 0.032, 0.024, 0, 0.082, -0.045, true);
+      addBox(0.034, 0.032, 0.024, 0, 0.082, -0.235, true);
+      // Grip, stock & curved magazine
+      addBox(0.048, 0.13, 0.062, 0, -0.068, -0.03, true, -0.2, 0, 0);
+      addBox(0.054, 0.115, 0.23, 0, -0.005, 0.12, true, 0.08, 0, 0);
+      addBox(0.042, 0.165, 0.068, 0, -0.078, -0.21, true, 0.26, 0, 0);
+      break;
+    }
+
+    case 'rocket': {
+      len = 0.88;
+      rad = 0.095;
+      // Fat launch tube & flared nose cone
+      addCyl(rad, rad, len * 0.85, 20, 0, 0.04, -len * 0.36, false, Math.PI / 2, 0, 0);
+      addCyl(rad * 1.18, rad * 0.96, 0.13, 20, 0, 0.04, -len * 0.82, true, Math.PI / 2, 0, 0);
+      // Rear blast bell & side grip
+      addCyl(rad * 1.12, rad * 0.9, 0.09, 20, 0, 0.04, 0.04, true, Math.PI / 2, 0, 0);
+      addBox(0.055, 0.145, 0.068, 0.11, -0.065, -0.24, true, 0, 0, -0.22);
+      addBox(0.05, 0.13, 0.062, 0, -0.095, -0.08, true, -0.15, 0, 0);
+      break;
+    }
+
+    case 'sniper': {
+      len = 0.98;
+      rad = 0.018;
+      // Long chassis & heavy barrel
+      addBox(0.068, 0.082, 0.38, 0, 0.025, -0.14);
+      addCyl(rad, rad * 1.15, len * 0.56, 14, 0, 0.032, -len * 0.64, true, Math.PI / 2, 0, 0);
+      addBox(0.058, 0.12, 0.3, 0, -0.012, 0.18, true, 0.06, 0, 0);
+      addBox(0.048, 0.13, 0.062, 0, -0.07, -0.04, true, -0.18, 0, 0);
+      // Big scope
+      addCyl(0.036, 0.036, 0.28, 16, 0, 0.098, -0.18, true, Math.PI / 2, 0, 0);
+      addCyl(0.044, 0.044, 0.075, 16, 0, 0.098, -0.32, false, Math.PI / 2, 0, 0);
+      addBox(0.036, 0.028, 0.03, 0, 0.068, -0.12, true);
+      addBox(0.036, 0.028, 0.03, 0, 0.068, -0.24, true);
+      // Folded bipod legs under forend
+      addCyl(0.012, 0.012, 0.22, 10, -0.024, -0.028, -0.52, true, Math.PI / 2, 0, 0);
+      addCyl(0.012, 0.012, 0.22, 10, 0.024, -0.028, -0.52, true, Math.PI / 2, 0, 0);
+      break;
+    }
+
+    case 'minigun': {
+      len = 0.78;
+      rad = 0.015;
+      // Motor housing & barrel clamps
+      addCyl(0.095, 0.095, 0.24, 18, 0, 0.025, -0.12, true, Math.PI / 2, 0, 0);
+      addCyl(0.075, 0.075, 0.024, 16, 0, 0.025, -0.42, true, Math.PI / 2, 0, 0);
+      addCyl(0.072, 0.072, 0.024, 16, 0, 0.025, -0.68, true, Math.PI / 2, 0, 0);
+      // Six-barrel cluster around central axis
+      const clusterRadius = 0.052;
+      const barrelLen = len * 0.72;
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2;
+        const bx = Math.cos(angle) * clusterRadius;
+        const by = 0.025 + Math.sin(angle) * clusterRadius;
+        addCyl(rad, rad, barrelLen, 10, bx, by, -0.24 - barrelLen * 0.5, false, Math.PI / 2, 0, 0);
+      }
+      // Side ammo drum & rear handle
+      addCyl(0.135, 0.135, 0.16, 18, -0.17, -0.04, -0.18, true, 0, 0, Math.PI / 2);
+      addBox(0.05, 0.12, 0.065, 0, -0.08, 0.03, true, -0.15, 0, 0);
+      break;
+    }
+
+    default: {
+      len = 0.5;
+      rad = 0.018;
+      addBox(0.06, 0.07, len * 0.7, 0, 0.025, -len * 0.35);
+      addCyl(rad, rad, len * 0.35, 12, 0, 0.03, -len * 0.82, true, Math.PI / 2, 0, 0);
+      addBox(0.048, 0.13, 0.06, 0, -0.068, -0.03, true, -0.2, 0, 0);
+      break;
+    }
   }
 
-  g.scale.setScalar(0.72);
-  g.position.set(0.3, -0.28, -0.6);
-  g.rotation.set(0.03, -0.08, 0);
+  g.scale.setScalar(1.05);
+  g.position.set(0.34, -0.3, -0.62);
+  g.rotation.set(0.04, -0.1, 0);
   weaponGroup.add(g);
-  muzzleFlash.position.set(0.3, -0.28 + rad * 0.25 * 0.72, -0.6 - len * 0.78);
+  muzzleFlash.position.set(0.34, -0.26, -0.62 - len * 0.85);
 }
 
 window.addEventListener('resize', () => {
