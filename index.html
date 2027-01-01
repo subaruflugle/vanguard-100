@@ -1368,8 +1368,25 @@ function buildLevel(levelNum) {
   camera.position.set(0, 1.7, 0);
   camera.rotation.order = 'YXZ';
 
-  // Spawn Enemies
-  for (let i = 0; i < cfg.enemies; i++) {
+  // Spawn Enemies in waves
+  WORLD.spawnQueue = [];
+  for (let i = 0; i < cfg.enemies; i++) WORLD.spawnQueue.push(i);
+  WORLD.waveSize = Math.max(2, Math.ceil(cfg.enemies / 3));
+  WORLD.waveNum = 0;
+  WORLD.betweenWaves = false;
+  WORLD.nextWave = spawnWave;
+  spawnWave();
+
+  function spawnWave() {
+    WORLD.waveNum++;
+    WORLD.betweenWaves = false;
+    const n = Math.min(WORLD.waveSize, WORLD.spawnQueue.length);
+    for (let k = 0; k < n; k++) spawnEnemy(WORLD.spawnQueue.shift());
+    if (WORLD.waveNum > 1) showBanner('WAVE ' + WORLD.waveNum);
+    updateHUD();
+  }
+
+  function spawnEnemy(i) {
     const boss = cfg.isBoss && i === 0;
     const type = boss ? 'heavy' : getEnemyType(cfg.num, i);
     const scale = boss ? 1.7 : type === 'heavy' ? 1.22 : type === 'runner' ? 0.9 : 1.0;
@@ -1530,7 +1547,19 @@ function damageEnemy(enemy, amount, isHead, hitPoint) {
     sfxEnemyDeath();
     spawnParticles(enemy.group.position.clone().add(new THREE.Vector3(0, 1.0 * enemy.scale, 0)), 0xf97316, 14, 9);
     if (Math.random() < 0.35) spawnPickup(enemy.group.position, Math.random() < 0.55 ? 'med' : 'coin');
-    if (WORLD.enemies.filter(e => !e.dead).length === 0) levelComplete();
+    if (WORLD.enemies.filter(e => !e.dead).length === 0) {
+      if (WORLD.spawnQueue && WORLD.spawnQueue.length > 0) {
+        if (!WORLD.betweenWaves) {
+          WORLD.betweenWaves = true;
+          showBanner('WAVE CLEARED');
+          setTimeout(() => {
+            if (WORLD.state === 'playing' && WORLD.spawnQueue && WORLD.spawnQueue.length > 0) WORLD.nextWave();
+          }, 1500);
+        }
+      } else {
+        levelComplete();
+      }
+    }
   }
   updateHUD();
 }
@@ -1802,7 +1831,9 @@ function updateCoinPills() {
 function updateHUD() {
   const wp = getWeapon(), ch = getChar();
   document.getElementById('hud-level').textContent = `LVL ${WORLD.cfg.num} · ${WORLD.cfg.theme.name.toUpperCase()}`;
-  document.getElementById('hud-enemies').textContent = `ENEMIES: ${WORLD.enemies.length}`;
+  const alive = WORLD.enemies.filter(e => !e.dead).length;
+  const queued = (WORLD.spawnQueue && WORLD.spawnQueue.length) || 0;
+  document.getElementById('hud-enemies').textContent = `ENEMIES: ${alive + queued}`;
   document.getElementById('hud-score').textContent = `SCORE: ${WORLD.score}`;
   document.getElementById('hud-coins').textContent = `COINS: ${save.coins + WORLD.coinsEarned}`;
   document.getElementById('hud-char').textContent = ch.name.toUpperCase();
