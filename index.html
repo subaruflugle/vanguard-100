@@ -96,6 +96,25 @@
 
   /* Shop */
   .shop-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  .set-grid { display: grid; gap: 12px; margin-top: 6px; }
+  .set-row { display: grid; grid-template-columns: 150px 1fr 58px; align-items: center; gap: 12px;
+    font-size: 12.5px; letter-spacing: .06em; text-transform: uppercase; color: #cbd5e1; font-weight: 700; }
+  .set-row input[type=range] { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 3px;
+    background: rgba(148,163,184,.28); outline: none; }
+  .set-row input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--accent); cursor: pointer; box-shadow: 0 0 8px rgba(245,158,11,.6); }
+  .set-row input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--accent); cursor: pointer; }
+  .set-row b { color: #fbbf24; font-variant-numeric: tabular-nums; text-align: right; }
+  .set-row button { justify-self: end; min-width: 66px; }
+  .set-hint { margin-top: 16px; font-size: 11.5px; color: #94a3b8; letter-spacing: .04em; }
+  .upg { display: grid; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(148,163,184,.18); }
+  .upg button { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%;
+    background: rgba(148,163,184,.10); color: #e2e8f0; border: 1px solid rgba(148,163,184,.22);
+    border-radius: 9px; padding: 7px 10px; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; cursor: pointer; }
+  .upg button:hover:not(:disabled) { background: rgba(245,158,11,.18); border-color: rgba(245,158,11,.5); }
+  .upg button:disabled { opacity: .45; cursor: default; }
+  .upg .pips { color: #f59e0b; letter-spacing: 1px; }
+  .upg .cost { color: #fbbf24; }
   .shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
   .shop-card {
     background: rgba(15, 23, 42, 0.9); border: 1px solid var(--border);
@@ -277,6 +296,7 @@
     <button id="btn-levels">Levels (100)</button>
     <button id="btn-shop">Shop</button>
     <button id="btn-howto">How to Play</button>
+    <button id="btn-settings">Settings</button>
     <button id="btn-sound">Sound: ON</button>
   </div>
 </div>
@@ -346,12 +366,33 @@
   </div>
 </div>
 
+<!-- Settings Screen -->
+<div id="screen-settings" class="screen hidden">
+  <div class="panel" style="max-width:560px;">
+    <div class="top-bar">
+      <h2>Settings</h2>
+      <button class="btn-sm" id="btn-settings-back">Back</button>
+    </div>
+    <div class="set-grid">
+      <label class="set-row"><span>Sensitivity</span><input type="range" id="set-sens" min="0.3" max="3" step="0.05"><b id="set-sens-v"></b></label>
+      <label class="set-row"><span>Field of view</span><input type="range" id="set-fov" min="60" max="100" step="1"><b id="set-fov-v"></b></label>
+      <label class="set-row"><span>Master volume</span><input type="range" id="set-master" min="0" max="1" step="0.05"><b id="set-master-v"></b></label>
+      <label class="set-row"><span>Effects volume</span><input type="range" id="set-sfx" min="0" max="1" step="0.05"><b id="set-sfx-v"></b></label>
+      <label class="set-row"><span>Music volume</span><input type="range" id="set-music" min="0" max="1" step="0.05"><b id="set-music-v"></b></label>
+      <label class="set-row"><span>Invert look Y</span><button class="btn-sm" id="set-invert">Off</button></label>
+      <label class="set-row"><span>Gamepad</span><button class="btn-sm" id="set-pad">On</button></label>
+    </div>
+    <p class="set-hint">Gamepad: left stick moves, right stick looks, RT fires, A jumps, X reloads, LB sprints.</p>
+  </div>
+</div>
+
 <!-- Pause Screen -->
 <div id="screen-pause" class="screen hidden">
   <div class="panel" style="max-width:420px;text-align:center;">
     <h2 style="margin-top:0;letter-spacing:0.1em;text-transform:uppercase;">Paused</h2><div class="btn-row" style="flex-direction:column;">
       <button class="btn-primary" id="btn-resume">Resume</button>
       <button id="btn-pause-restart">Restart Level</button>
+      <button id="btn-pause-settings">Settings</button>
       <button id="btn-pause-sound">Sound: ON</button>
       <button id="btn-pause-menu">Main Menu</button>
     </div>
@@ -455,7 +496,9 @@ function defaultSave() {
     equippedWeapon: 'pistol',
     ownedChars: ['recruit'],
     equippedChar: 'recruit',
-    sound: true
+    sound: true,
+    weaponUpgrades: {},
+    settings: { sens: 1, fov: 74, invertY: false, volMaster: 0.85, volSfx: 0.9, volMusic: 0.42, gamepad: true }
   };
 }
 function loadSave() {
@@ -470,8 +513,48 @@ function loadSave() {
 function persistSave() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {}
 }
-function getWeapon() { return WEAPONS.find(w => w.id === save.equippedWeapon) || WEAPONS[0]; }
+const UPG_MAX = 3;
+const UPG_KEYS = [
+  { key: 'dmg', label: 'DAMAGE', desc: '+12% damage, tighter spread' },
+  { key: 'mag', label: 'MAGAZINE', desc: '+25% magazine' },
+  { key: 'rld', label: 'RELOAD', desc: '-8% reload time' }
+];
+function upgLevel(id, key) {
+  const u = save.weaponUpgrades && save.weaponUpgrades[id];
+  return u ? Math.min(UPG_MAX, u[key] || 0) : 0;
+}
+function upgCost(item, lvl) { return Math.round((item.price * 0.32 + 90) * Math.pow(1.75, lvl)); }
+function weaponStats(base) {
+  const dm = upgLevel(base.id, 'dmg'), mg = upgLevel(base.id, 'mag'), rl = upgLevel(base.id, 'rld');
+  if (!dm && !mg && !rl) return base;
+  return {
+    ...base,
+    damage: Math.round(base.damage * (1 + 0.12 * dm)),
+    spread: base.spread * (1 - 0.05 * dm),
+    mag: base.mag + Math.round(base.mag * 0.25) * mg,
+    reload: Math.round(base.reload * (1 - 0.08 * rl) * 100) / 100
+  };
+}
+let _wpCache = null, _wpKey = '';
+function getWeapon() {
+  const base = WEAPONS.find(w => w.id === save.equippedWeapon) || WEAPONS[0];
+  const key = base.id + ':' + upgLevel(base.id, 'dmg') + upgLevel(base.id, 'mag') + upgLevel(base.id, 'rld');
+  if (_wpCache && _wpKey === key) return _wpCache;
+  _wpKey = key;
+  _wpCache = weaponStats(base);
+  return _wpCache;
+}
 function getChar() { return CHARACTERS.find(c => c.id === save.equippedChar) || CHARACTERS[0]; }
+const DEFAULT_SETTINGS = { sens: 1, fov: 74, invertY: false, volMaster: 0.85, volSfx: 0.9, volMusic: 0.42, gamepad: true };
+function S() {
+  if (!save.settings) save.settings = { ...DEFAULT_SETTINGS };
+  for (const k in DEFAULT_SETTINGS) if (save.settings[k] === undefined) save.settings[k] = DEFAULT_SETTINGS[k];
+  return save.settings;
+}
+function applyAudioSettings() {
+  const v = S();
+  if (typeof SFX !== 'undefined' && SFX.setVolumes) SFX.setVolumes(v.volMaster, v.volSfx, v.volMusic);
+}
 
 /* --- Sound engine (written by Gemini): procedural WebAudio, no files --- */
 const SFX = (() => {
@@ -488,6 +571,7 @@ const SFX = (() => {
   let padOsc2 = null;
   let padFilter = null;
   let padGain = null;
+  let mode = "normal";
 
   const unlock = () => {
     if (!ctx) return;
@@ -530,6 +614,12 @@ const SFX = (() => {
   };
 
   const ensure = () => (ctx ? (unlock(), true) : init());
+  const setVolumes = (vm, vs, vmu) => {
+    if (!ctx) return;
+    if (vm != null) master.gain.setTargetAtTime(Math.max(0, Math.min(1, vm)), ctx.currentTime, 0.05);
+    if (vs != null) sfxBus.gain.setTargetAtTime(Math.max(0, Math.min(1, vs)), ctx.currentTime, 0.05);
+    if (vmu != null) musicBus.gain.setTargetAtTime(Math.max(0, Math.min(1, vmu)), ctx.currentTime, 0.05);
+  };
   const now = () => ctx.currentTime;
 
   const tone = (type, f0, f1, dur, gain, bus = sfxBus, t0 = now(), fType = null, q = 1) => {
@@ -685,7 +775,12 @@ const SFX = (() => {
     if (ctx.state === "running") {
       const t = now();
       const s = step % 16;
-      const bassNotes = [55, 55, 65.41, 55, 73.42, 55, 61.74, 49];
+      const bassNotes = mode === "boss"
+        ? [55, 58.27, 77.78, 55, 82.41, 58.27, 61.74, 51.91]
+        : [55, 55, 65.41, 55, 73.42, 55, 61.74, 49];
+      if (mode === "boss" && (s === 6 || s === 11)) {
+        tone("sawtooth", 155.6, 146.8, 0.22, 0.09 + intensity * 0.1, musicBus, t, "bandpass", 6);
+      }
       if (padFilter) {
         padFilter.frequency.setTargetAtTime(160 + intensity * 950, t, 0.08);
         padGain.gain.setTargetAtTime(0.09 + intensity * 0.14, t, 0.1);
@@ -725,9 +820,12 @@ const SFX = (() => {
     setIntensity(v) {
       intensity = Math.max(0, Math.min(1, Number(v) || 0));
     },
+    setMode(m) {
+      mode = m === "boss" ? "boss" : "normal";
+    },
   };
 
-  return { init, shoot, impact, explosion, enemyDeath, reload, pickup, hurt, ui, music };
+  return { init, shoot, impact, explosion, enemyDeath, reload, pickup, hurt, ui, music, setVolumes };
 })();
 
 /* =========================================================================
@@ -1411,6 +1509,7 @@ function buildLevel(levelNum) {
   WORLD.waveNum = 0;
   WORLD.betweenWaves = false;
   WORLD.nextWave = spawnWave;
+  try { SFX.music.setMode(cfg.isBoss ? 'boss' : 'normal'); SFX.music.setIntensity(cfg.isBoss ? 0.8 : 0.45); } catch (e) {}
   WORLD.spawnExtra = (n) => { for (let k = 0; k < n; k++) spawnEnemy(500 + WORLD.enemies.length + k); };
   spawnWave();
 
@@ -1583,6 +1682,7 @@ function damageEnemy(enemy, amount, isHead, hitPoint) {
       enemy.group.scale.setScalar(enemy.group.scale.x * 1.06);
       spawnParticles(enemy.group.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xffd166, 26, 13, 0.16);
       showBanner('BOSS PHASE ' + wantPhase);
+      try { SFX.music.setMode('boss'); SFX.music.setIntensity(0.65 + 0.12 * wantPhase); } catch (e) {}
       if (WORLD.spawnExtra) WORLD.spawnExtra(wantPhase === 2 ? 2 : 3);
     }
   }
@@ -1688,13 +1788,15 @@ function loop(now) {
   const wp = getWeapon();
   const half = WORLD.cfg.arenaSize / 2;
 
-  // Player Movement
-  let moveF = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0) - joyY;
-  let moveR = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0) + joyX;
+  // Player Movement (keyboard, touch stick and gamepad combine)
+  pollGamepad(dt);
+  const pad = WORLD.padMove || { f: 0, r: 0 };
+  let moveF = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0) - joyY + pad.f;
+  let moveR = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0) + joyX + pad.r;
   const moveLen = Math.hypot(moveF, moveR);
   if (moveLen > 1) { moveF /= moveLen; moveR /= moveLen; }
   if (WORLD.state !== 'playing') aiming = false;
-  const sprint = ((keys['ShiftLeft'] || keys['ShiftRight']) && !aiming) ? 1.42 : 1.0;
+  const sprint = ((keys['ShiftLeft'] || keys['ShiftRight'] || WORLD.padSprint) && !aiming) ? 1.42 : 1.0;
   const speed = ch.speed * sprint;
 
   const forward = new THREE.Vector3(-Math.sin(WORLD.yaw), 0, -Math.cos(WORLD.yaw));
@@ -1710,7 +1812,8 @@ function loop(now) {
   if (camera.position.y <= 1.7) { camera.position.y = 1.7; WORLD.vy = 0; WORLD.grounded = true; }
   const bobY = (moveLen > 0.1 && WORLD.grounded) ? Math.abs(Math.sin(WORLD.bobTime * 1.15)) * 0.055 * (sprint > 1 ? 1.5 : 1) : 0;
   camera.position.y += bobY;
-  const targetFov = aiming ? 56 : (sprint > 1 && moveLen > 0.1) ? 83 : 74;
+  const baseFov = S().fov;
+  const targetFov = aiming ? baseFov * 0.76 : (sprint > 1 && moveLen > 0.1) ? baseFov * 1.12 : baseFov;
   if (Math.abs(camera.fov - targetFov) > 0.15) {
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 7);
     camera.updateProjectionMatrix();
@@ -1924,6 +2027,35 @@ function loop(now) {
   renderer.render(scene, camera);
 }
 
+// Gamepad support: left stick move, right stick look, RT fire, A jump, X reload, LB sprint
+let padWasFire = false, padWasJump = false, padWasReload = false;
+function pollGamepad(dt) {
+  WORLD.padMove = { f: 0, r: 0 };
+  WORLD.padSprint = false;
+  if (!S().gamepad || !navigator.getGamepads) return;
+  let gp = null;
+  try { gp = Array.from(navigator.getGamepads()).find(g => g && g.connected); } catch (e) { return; }
+  if (!gp) return;
+  const dz = 0.16;
+  const ax = i => (gp.axes[i] !== undefined && Math.abs(gp.axes[i]) > dz) ? gp.axes[i] : 0;
+  const lx = ax(0), ly = ax(1), rx = ax(2), ry = ax(3);
+  WORLD.padMove = { f: -ly, r: lx };
+  const sens = S().sens * 2.1;
+  if (rx || ry) {
+    WORLD.yaw -= rx * sens * dt;
+    WORLD.pitch = Math.max(-1.45, Math.min(1.45, WORLD.pitch - ry * sens * 0.8 * dt * (S().invertY ? -1 : 1)));
+  }
+  const pressed = i => !!(gp.buttons[i] && gp.buttons[i].pressed);
+  if (pressed(7)) firing = true;
+  else if (padWasFire) firing = false;
+  padWasFire = pressed(7);
+  if (pressed(0) && !padWasJump && WORLD.grounded) { WORLD.vy = 8.4; WORLD.grounded = false; }
+  padWasJump = pressed(0);
+  if (pressed(2) && !padWasReload) startReload();
+  padWasReload = pressed(2);
+  if (pressed(4)) WORLD.padSprint = true;
+}
+
 /* =========================================================================
    9. UI, SCREENS, SHOP & LEVEL SELECT
    ========================================================================= */
@@ -2036,11 +2168,13 @@ function renderShop() {
     const card = document.createElement('div');
     card.className = 'shop-card' + (eq ? ' equipped' : '');
     const fallback = shopTab === 'weapons' ? makeWeaponSVG(item.id) : makeCharSVG(item.id);
+    const eff = shopTab === 'weapons' ? weaponStats(item) : item;
+    const upTag = (k) => upgLevel(item.id, k) > 0 ? ' <span style="color:#f59e0b">▲</span>' : '';
     const stats = shopTab === 'weapons'
-      ? `<span>DMG: <b>${item.damage}${item.pellets > 1 ? 'x'+item.pellets : ''}</b></span>
-         <span>RATE: <b>${(1/item.fireRate).toFixed(1)}/s</b></span>
-         <span>MAG: <b>${item.mag}</b></span>
-         <span>RLD: <b>${item.reload}s</b></span>`
+      ? `<span>DMG: <b>${eff.damage}${eff.pellets > 1 ? 'x'+eff.pellets : ''}</b>${upTag('dmg')}</span>
+         <span>RATE: <b>${(1/eff.fireRate).toFixed(1)}/s</b></span>
+         <span>MAG: <b>${eff.mag}</b>${upTag('mag')}</span>
+         <span>RLD: <b>${eff.reload}s</b>${upTag('rld')}</span>`
       : `<span>HEALTH: <b>${item.health}</b></span>
          <span>SPEED: <b>${item.speed}</b></span>`;
     card.innerHTML = `
@@ -2053,6 +2187,31 @@ function renderShop() {
     const img = card.querySelector('img');
     img.onerror = () => { img.parentElement.innerHTML = fallback; };
     const btn = card.querySelector('button');
+    if (shopTab === 'weapons' && owned) {
+      const up = document.createElement('div');
+      up.className = 'upg';
+      for (const u of UPG_KEYS) {
+        const lvl = upgLevel(item.id, u.key);
+        const b = document.createElement('button');
+        const maxed = lvl >= UPG_MAX;
+        const cost = maxed ? 0 : upgCost(item, lvl);
+        b.innerHTML = `<span>${u.label} <span class="pips">${'●'.repeat(lvl)}${'○'.repeat(UPG_MAX - lvl)}</span></span>
+          <span class="cost">${maxed ? 'MAX' : cost + ' 🪙'}</span>`;
+        b.title = u.desc;
+        b.disabled = maxed || save.coins < cost;
+        b.onclick = () => {
+          if (maxed || save.coins < cost) return;
+          save.coins -= cost;
+          save.weaponUpgrades = save.weaponUpgrades || {};
+          save.weaponUpgrades[item.id] = save.weaponUpgrades[item.id] || {};
+          save.weaponUpgrades[item.id][u.key] = lvl + 1;
+          sfxPickup();
+          persistSave(); updateCoinPills(); renderShop();
+        };
+        up.appendChild(b);
+      }
+      card.appendChild(up);
+    }
     if (!eq) {
       btn.onclick = () => {
         if (owned) {
@@ -2086,8 +2245,9 @@ document.addEventListener('keyup', e => { keys[e.code] = false; });
 
 document.addEventListener('mousemove', e => {
   if (WORLD.state !== 'playing' || document.pointerLockElement !== canvas) return;
-  WORLD.yaw -= e.movementX * 0.0024;
-  WORLD.pitch = Math.max(-1.45, Math.min(1.45, WORLD.pitch - e.movementY * 0.0024));
+  const sens = S().sens;
+  WORLD.yaw -= e.movementX * 0.0024 * sens;
+  WORLD.pitch = Math.max(-1.45, Math.min(1.45, WORLD.pitch - e.movementY * 0.0024 * sens * (S().invertY ? -1 : 1)));
 });
 
 canvas.addEventListener('mousedown', e => {
@@ -2148,8 +2308,9 @@ canvas.addEventListener('touchmove', e => {
   if (WORLD.state !== 'playing') return;
   for (const t of e.changedTouches) {
     if (t.identifier === lookId) {
-      WORLD.yaw -= (t.clientX - lastLX) * 0.0055;
-      WORLD.pitch = Math.max(-1.45, Math.min(1.45, WORLD.pitch - (t.clientY - lastLY) * 0.0055));
+      const ts = S().sens;
+      WORLD.yaw -= (t.clientX - lastLX) * 0.0055 * ts;
+      WORLD.pitch = Math.max(-1.45, Math.min(1.45, WORLD.pitch - (t.clientY - lastLY) * 0.0055 * ts * (S().invertY ? -1 : 1)));
       lastLX = t.clientX; lastLY = t.clientY;
     }
   }
@@ -2173,6 +2334,44 @@ document.getElementById('btn-play').onclick = () => startLevel(save.unlockedLeve
 document.getElementById('btn-levels').onclick = () => { renderLevels(); showScreen('levels'); };
 document.getElementById('btn-shop').onclick = () => { renderShop(); showScreen('shop'); };
 document.getElementById('btn-howto').onclick = () => showScreen('howto');
+// ---- Settings panel ----
+let settingsFrom = 'start';
+const setEls = {
+  sens: document.getElementById('set-sens'), fov: document.getElementById('set-fov'),
+  master: document.getElementById('set-master'), sfx: document.getElementById('set-sfx'), music: document.getElementById('set-music')
+};
+function syncSettingsUI() {
+  const v = S();
+  if (!setEls.sens) return;
+  setEls.sens.value = v.sens;  document.getElementById('set-sens-v').textContent = (+v.sens).toFixed(2) + 'x';
+  setEls.fov.value = v.fov;    document.getElementById('set-fov-v').textContent = v.fov + '°';
+  setEls.master.value = v.volMaster; document.getElementById('set-master-v').textContent = Math.round(v.volMaster * 100) + '%';
+  setEls.sfx.value = v.volSfx;       document.getElementById('set-sfx-v').textContent = Math.round(v.volSfx * 100) + '%';
+  setEls.music.value = v.volMusic;   document.getElementById('set-music-v').textContent = Math.round(v.volMusic * 100) + '%';
+  document.getElementById('set-invert').textContent = v.invertY ? 'On' : 'Off';
+  document.getElementById('set-invert').classList.toggle('btn-primary', !!v.invertY);
+  document.getElementById('set-pad').textContent = v.gamepad ? 'On' : 'Off';
+  document.getElementById('set-pad').classList.toggle('btn-primary', !!v.gamepad);
+}
+function openSettings(from) {
+  settingsFrom = from || 'start';
+  syncSettingsUI();
+  showScreen('settings');
+}
+document.getElementById('btn-settings').onclick = () => openSettings('start');
+document.getElementById('btn-pause-settings').onclick = () => openSettings('pause');
+document.getElementById('btn-settings-back').onclick = () => showScreen(settingsFrom);
+if (setEls.sens) {
+  setEls.sens.oninput = e => { S().sens = +e.target.value; persistSave(); syncSettingsUI(); };
+  setEls.fov.oninput = e => { S().fov = +e.target.value; persistSave(); syncSettingsUI(); };
+  setEls.master.oninput = e => { S().volMaster = +e.target.value; persistSave(); applyAudioSettings(); syncSettingsUI(); };
+  setEls.sfx.oninput = e => { S().volSfx = +e.target.value; persistSave(); applyAudioSettings(); syncSettingsUI(); };
+  setEls.music.oninput = e => { S().volMusic = +e.target.value; persistSave(); applyAudioSettings(); syncSettingsUI(); };
+  document.getElementById('set-invert').onclick = () => { S().invertY = !S().invertY; persistSave(); syncSettingsUI(); };
+  document.getElementById('set-pad').onclick = () => { S().gamepad = !S().gamepad; persistSave(); syncSettingsUI(); };
+}
+applyAudioSettings();
+
 document.getElementById('btn-sound').onclick = () => { save.sound = !save.sound; persistSave(); syncSoundBtns(); };
 document.getElementById('btn-pause-sound').onclick = () => { save.sound = !save.sound; persistSave(); syncSoundBtns(); };
 document.querySelectorAll('[data-back="start"]').forEach(b => b.onclick = () => { WORLD.state = 'menu'; showScreen('start'); });
