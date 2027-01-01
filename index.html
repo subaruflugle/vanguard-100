@@ -442,6 +442,7 @@ const LEVELS = Array.from({ length: 100 }, (_, i) => {
    ========================================================================= */
 const SAVE_KEY = 'vanguard100_save_v1';
 let save = loadSave();
+let aiming = false;
 
 function defaultSave() {
   return {
@@ -1378,8 +1379,9 @@ function fireWeapon() {
     const targets = [];
     for (const e of WORLD.enemies) { targets.push(e.head, e.body); }
     for (let p = 0; p < wp.pellets; p++) {
-      const sx = (Math.random() - 0.5) * wp.spread;
-      const sy = (Math.random() - 0.5) * wp.spread;
+      const spreadNow = wp.spread * (aiming ? 0.35 : 1) * (WORLD.recoilKick > 0.05 ? 1.35 : 1);
+      const sx = (Math.random() - 0.5) * spreadNow;
+      const sy = (Math.random() - 0.5) * spreadNow;
       raycaster.setFromCamera(new THREE.Vector2(sx, sy), camera);
       const hits = raycaster.intersectObjects(targets, false);
       if (hits.length > 0) {
@@ -1466,7 +1468,8 @@ function loop(now) {
   let moveR = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0) + joyX;
   const moveLen = Math.hypot(moveF, moveR);
   if (moveLen > 1) { moveF /= moveLen; moveR /= moveLen; }
-  const sprint = (keys['ShiftLeft'] || keys['ShiftRight']) ? 1.42 : 1.0;
+  if (WORLD.state !== 'playing') aiming = false;
+  const sprint = ((keys['ShiftLeft'] || keys['ShiftRight']) && !aiming) ? 1.42 : 1.0;
   const speed = ch.speed * sprint;
 
   const forward = new THREE.Vector3(-Math.sin(WORLD.yaw), 0, -Math.cos(WORLD.yaw));
@@ -1482,7 +1485,7 @@ function loop(now) {
   if (camera.position.y <= 1.7) { camera.position.y = 1.7; WORLD.vy = 0; WORLD.grounded = true; }
   const bobY = (moveLen > 0.1 && WORLD.grounded) ? Math.abs(Math.sin(WORLD.bobTime * 1.15)) * 0.055 * (sprint > 1 ? 1.5 : 1) : 0;
   camera.position.y += bobY;
-  const targetFov = (sprint > 1 && moveLen > 0.1) ? 83 : 74;
+  const targetFov = aiming ? 56 : (sprint > 1 && moveLen > 0.1) ? 83 : 74;
   if (Math.abs(camera.fov - targetFov) > 0.15) {
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 7);
     camera.updateProjectionMatrix();
@@ -1506,6 +1509,13 @@ function loop(now) {
     WORLD.recoilKick * 0.45
   );
   weaponGroup.rotation.z = Math.sin(WORLD.bobTime * 0.5) * 0.02 * (moveLen > 0.1 ? 1 : 0.35);
+  const aimX = aiming ? -0.205 : weaponGroup.position.x;
+  const aimY = aiming ? -0.02 : weaponGroup.position.y;
+  const aimZ = aiming ? -0.52 : weaponGroup.position.z;
+  const lerpK = Math.min(1, dt * 12);
+  weaponGroup.position.x += (aimX - weaponGroup.position.x) * lerpK;
+  weaponGroup.position.y += (aimY - weaponGroup.position.y) * lerpK;
+  weaponGroup.position.z += (aimZ - weaponGroup.position.z) * lerpK;
 
   // Timers
   if (WORLD.fireCooldown > 0) WORLD.fireCooldown -= dt;
@@ -1836,7 +1846,14 @@ canvas.addEventListener('mousedown', e => {
   firing = true;
   fireWeapon();
 });
-document.addEventListener('mouseup', () => { firing = false; });
+document.addEventListener('mouseup', e => {
+  if (e.button === 2) aiming = false;
+  else firing = false;
+});
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 2) { e.preventDefault(); if (WORLD.state === 'playing') aiming = true; }
+}, true);
+document.addEventListener('contextmenu', e => { if (e.target === canvas) e.preventDefault(); });
 document.addEventListener('pointerlockchange', () => {
   if (!document.pointerLockElement && WORLD.state === 'playing' && !isTouch) {
     WORLD.state = 'paused';
