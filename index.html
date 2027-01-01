@@ -1728,6 +1728,7 @@ function buildLevel(levelNum) {
   try { SFX.music.setMode(cfg.isBoss ? 'boss' : 'normal'); SFX.music.setIntensity(cfg.isBoss ? 0.8 : 0.45); } catch (e) {}
   WORLD.spawnExtra = (n) => { for (let k = 0; k < n; k++) spawnEnemy(500 + WORLD.enemies.length + k); };
   spawnWave();
+  if (!save.seenTutorial && cfg.num <= 3) playTutorial();
 
   function spawnWave() {
     WORLD.waveNum++;
@@ -1813,11 +1814,41 @@ function spawnPickup(pos, type) {
   WORLD.pickups.push({ mesh, type, life: 22 });
 }
 
-function showBanner(text) {
+function showBanner(text, ms = 1200) {
   const el = document.getElementById('banner-msg');
   el.textContent = text; el.style.opacity = '1';
   clearTimeout(showBanner._t);
-  showBanner._t = setTimeout(() => { el.style.opacity = '0'; }, 1200);
+  showBanner._t = setTimeout(() => { el.style.opacity = '0'; }, ms);
+}
+
+// First-run coaching: shown once, on the first levels, in place of a menu tutorial.
+const TUTORIAL_STEPS_DESKTOP = [
+  'MOVE WITH WASD · LOOK WITH THE MOUSE',
+  'HOLD LEFT CLICK TO FIRE · R TO RELOAD',
+  'RIGHT MOUSE AIMS DOWN SIGHTS',
+  'SHIFT SPRINTS · SPACE JUMPS',
+  'USE COVER · ENEMIES SHOOT BACK'
+];
+const TUTORIAL_STEPS_TOUCH = [
+  'LEFT STICK MOVES · DRAG THE SCREEN TO LOOK',
+  'HOLD FIRE TO SHOOT · RLD RELOADS',
+  'AIM PULLS SLIGHTLY TO THE NEAREST ENEMY',
+  'USE COVER · ENEMIES SHOOT BACK'
+];
+const TUTORIAL_STEPS = (typeof isTouch !== 'undefined' && isTouch) ? TUTORIAL_STEPS_TOUCH : TUTORIAL_STEPS_DESKTOP;
+let tutorialTimers = [];
+function playTutorial() {
+  tutorialTimers.forEach(clearTimeout);
+  tutorialTimers = [];
+  TUTORIAL_STEPS.forEach((line, i) => {
+    tutorialTimers.push(setTimeout(() => {
+      if (WORLD.state === 'playing' && !save.seenTutorial) showBanner(line, 2400);
+    }, 1500 + i * 4200));
+  });
+  tutorialTimers.push(setTimeout(() => {
+    save.seenTutorial = true;
+    persistSave();
+  }, 1500 + TUTORIAL_STEPS.length * 4200));
 }
 
 /* =========================================================================
