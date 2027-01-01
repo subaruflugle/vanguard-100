@@ -1,0 +1,50 @@
+function renderLevels() {
+  const grid = document.getElementById('level-grid');
+  grid.innerHTML = '';
+
+  for (const lv of LEVELS) {
+    const locked = lv.num > save.unlockedLevel;
+    const best = save.bestScores[lv.num] || 0;
+
+    const stars = Math.max(
+      0,
+      Math.min(3, save.bestStars[lv.num] || 0)
+    );
+
+    const div = document.createElement('div');
+
+    div.className =
+      'level-tile' +
+      (locked ? ' locked' : '') +
+      (best ? ' cleared' : '') +
+      (lv.num === save.unlockedLevel ? ' current' : '');
+
+    div.innerHTML = `
+      <div class="level-num">
+        ${locked ? '🔒' : lv.num}
+      </div>
+
+      <div class="level-theme">
+        ${lv.isBoss ? 'BOSS' : lv.theme.name}
+      </div>
+
+      <div class="level-stars"
+           title="${stars}/3 stars"
+           aria-label="${stars} of 3 stars">
+        ${'★'.repeat(stars)}${'☆'.repeat(3-stars)}
+      </div>
+
+      ${best ? `
+        <div class="level-best">
+          BEST ${best}
+        </div>
+      ` : ''}
+    `;
+
+    if (!locked) {
+      div.onclick = () => startLevel(lv.num);
+    }
+
+    grid.appendChild(div);
+  }
+}

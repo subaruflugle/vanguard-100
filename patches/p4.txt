@@ -1,0 +1,55 @@
+// CAMERA ROTATION & WEAPON ANIMATION
+camera.rotation.y = WORLD.yaw;
+camera.rotation.x = WORLD.pitch;
+
+if (moveLen > 0.1 && WORLD.grounded) {
+  WORLD.bobTime += dt * (sprint > 1 ? 13 : 9);
+}
+
+WORLD.recoilKick = Math.max(0, WORLD.recoilKick - dt * 0.45);
+
+const movingBob = moveLen > 0.1 && WORLD.grounded;
+const reloadPhase = WORLD.reloading
+  ? Math.max(0, 1 - WORLD.reloadTimer / wp.reload)
+  : 0;
+
+weaponGroup.userData.recoil = Math.max(
+  0,
+  (weaponGroup.userData.recoil || 0) - dt * 1.8
+);
+
+const recoil = weaponGroup.userData.recoil || 0;
+const reloadDip = WORLD.reloading
+  ? Math.sin(reloadPhase * Math.PI) * .24
+  : 0;
+
+weaponGroup.position.set(
+  Math.sin(WORLD.bobTime) * (movingBob ? .025 : .006),
+  Math.abs(Math.cos(WORLD.bobTime)) *
+    (movingBob ? .024 : .004) -
+    WORLD.recoilKick * .15 - reloadDip,
+  recoil * 1.4 + (WORLD.reloading ? .04 : 0)
+);
+
+weaponGroup.rotation.set(
+  WORLD.reloading ? Math.sin(reloadPhase*Math.PI)*-.42 : recoil*.12,
+  0,
+  WORLD.reloading
+    ? Math.sin(reloadPhase*Math.PI)*-.22
+    : recoil*.16
+);
+
+if (weaponGroup.userData.rig) {
+  weaponGroup.userData.rig.rotation.x =
+    WORLD.reloading
+      ? Math.sin(reloadPhase*Math.PI)*.18
+      : -recoil*.22;
+
+  const magazine = weaponGroup.userData.parts?.magazine;
+
+  if (magazine) {
+    magazine.position.y = WORLD.reloading
+      ? -.38 - Math.sin(reloadPhase*Math.PI)*.12
+      : -.38;
+  }
+}

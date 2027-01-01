@@ -1,0 +1,25 @@
+if (enemy.hp <= 0 && !enemy.dead) {
+  enemy.dead = true;
+  enemy.deathTimer = 0;
+  enemy.group.traverse(obj => {
+    if (obj.isMesh && obj !== enemy.hpFill) {
+      obj.castShadow = false;
+    }
+  });
+
+  WORLD.kills++;
+  WORLD.score += (enemy.boss ? 500 : 100) + (isHead ? 50 : 0);
+  WORLD.coinsEarned += enemy.boss ? 45 : 10;
+
+  spawnParticles(
+    enemy.group.position.clone().add(new THREE.Vector3(0,1,0)),
+    0xf97316, 14, 9
+  );
+
+  if (Math.random() < 0.35) {
+    spawnPickup(
+      enemy.group.position,
+      Math.random() < 0.55 ? 'med' : 'coin'
+    );
+  }
+}

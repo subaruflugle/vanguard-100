@@ -1,0 +1,3 @@
+for (const e of WORLD.enemies) {
+  if (!e.dead) targets.push(e.head, e.body);
+}

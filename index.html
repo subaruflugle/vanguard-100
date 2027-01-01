@@ -108,7 +108,9 @@
     display: flex; align-items: center; justify-content: center; overflow: hidden;
     border: 1px solid rgba(255,255,255,0.06);
   }
-  .shop-art img { max-width: 90%; max-height: 90%; object-fit: contain; }
+  .shop-art img { width: 100%; height: 100%; object-fit: contain; padding: 4px; }
+  .shop-art.tall { height: 172px; }
+  .level-stars { font-size: 0.62rem; color: #fde68a; margin-top: 2px; letter-spacing: 1px; }
   .shop-name { font-size: 1.05rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
   .shop-stats { font-size: 0.78rem; color: var(--muted); display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; }
   .shop-stats span b { color: var(--text); }
@@ -442,6 +444,7 @@ function defaultSave() {
     coins: 0,
     unlockedLevel: 1,
     bestScores: {},
+    stars: {},
     ownedWeapons: ['pistol'],
     equippedWeapon: 'pistol',
     ownedChars: ['recruit'],
@@ -463,6 +466,263 @@ function persistSave() {
 }
 function getWeapon() { return WEAPONS.find(w => w.id === save.equippedWeapon) || WEAPONS[0]; }
 function getChar() { return CHARACTERS.find(c => c.id === save.equippedChar) || CHARACTERS[0]; }
+
+/* --- Sound engine (written by Gemini): procedural WebAudio, no files --- */
+const SFX = (() => {
+  let ctx = null;
+  let master = null;
+  let sfxBus = null;
+  let musicBus = null;
+  let noiseBuf = null;
+  let intensity = 0.45;
+  let playing = false;
+  let step = 0;
+  let timer = null;
+  let padOsc1 = null;
+  let padOsc2 = null;
+  let padFilter = null;
+  let padGain = null;
+
+  const unlock = () => {
+    if (!ctx) return;
+    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+  };
+
+  const makeNoise = (c) => {
+    const len = c.sampleRate * 2;
+    const b = c.createBuffer(1, len, c.sampleRate);
+    const d = b.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return b;
+  };
+
+  const init = () => {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = 0.85;
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -12;
+      comp.ratio.value = 6;
+      sfxBus = ctx.createGain();
+      sfxBus.gain.value = 0.9;
+      musicBus = ctx.createGain();
+      musicBus.gain.value = 0.42;
+      sfxBus.connect(comp);
+      musicBus.connect(comp);
+      comp.connect(master);
+      master.connect(ctx.destination);
+      noiseBuf = makeNoise(ctx);
+      ["pointerdown", "touchstart", "keydown"].forEach((ev) =>
+        window.addEventListener(ev, unlock, { passive: true })
+      );
+    }
+    unlock();
+    return true;
+  };
+
+  const ensure = () => (ctx ? (unlock(), true) : init());
+  const now = () => ctx.currentTime;
+
+  const tone = (type, f0, f1, dur, gain, bus = sfxBus, t0 = now(), fType = null, q = 1) => {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(Math.max(20, f0), t0);
+    if (f1 !== null) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(gain, t0 + Math.min(0.008, dur * 0.2));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    if (fType) {
+      const flt = ctx.createBiquadFilter();
+      flt.type = fType;
+      flt.frequency.setValueAtTime(f0 * 2, t0);
+      flt.Q.value = q;
+      o.connect(flt);
+      flt.connect(g);
+    } else o.connect(g);
+    g.connect(bus);
+    o.start(t0);
+    o.stop(t0 + dur + 0.02);
+  };
+
+  const noise = (dur, gain, fType, freq, q, bus = sfxBus, t0 = now(), fEnd = null) => {
+    const s = ctx.createBufferSource();
+    s.buffer = noiseBuf;
+    const flt = ctx.createBiquadFilter();
+    flt.type = fType;
+    flt.frequency.setValueAtTime(freq, t0);
+    if (fEnd) flt.frequency.exponentialRampToValueAtTime(fEnd, t0 + dur);
+    flt.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gain, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    s.connect(flt);
+    flt.connect(g);
+    g.connect(bus);
+    s.start(t0, Math.random() * 1.2, dur + 0.02);
+  };
+
+  const shoot = (id = "pistol") => {
+    if (!ensure()) return;
+    const t = now();
+    if (id === "pistol") {
+      tone("triangle", 420, 75, 0.08, 0.42, sfxBus, t);
+      noise(0.065, 0.48, "bandpass", 2400, 1.4, sfxBus, t, 650);
+    } else if (id === "smg") {
+      tone("square", 540, 120, 0.045, 0.2, sfxBus, t, "highpass", 1.5);
+      noise(0.035, 0.3, "highpass", 2800, 1.2, sfxBus, t);
+    } else if (id === "shotgun") {
+      tone("sine", 150, 34, 0.36, 0.65, sfxBus, t);
+      noise(0.42, 0.58, "lowpass", 1900, 0.9, sfxBus, t, 220);
+    } else if (id === "rifle") {
+      tone("sawtooth", 310, 52, 0.13, 0.36, sfxBus, t, "lowpass", 2.2);
+      noise(0.11, 0.45, "bandpass", 1700, 1.1, sfxBus, t, 480);
+    } else if (id === "rocket") {
+      noise(0.28, 0.34, "bandpass", 420, 2.2, sfxBus, t, 1400);
+      tone("sawtooth", 140, 220, 0.25, 0.16, sfxBus, t);
+      tone("sine", 115, 28, 0.45, 0.62, sfxBus, t + 0.22);
+      noise(0.42, 0.45, "lowpass", 900, 0.8, sfxBus, t + 0.22, 140);
+    }
+  };
+
+  const impact = (id = "pistol") => {
+    if (!ensure()) return;
+    const t = now();
+    const map = {
+      pistol: [1200, 0.05, 0.22, 320],
+      smg: [1800, 0.035, 0.16, 500],
+      shotgun: [700, 0.12, 0.34, 180],
+      rifle: [1450, 0.07, 0.28, 260],
+      rocket: [520, 0.24, 0.45, 110],
+    };
+    const [f, d, g, endF] = map[id] || map.pistol;
+    noise(d, g, "bandpass", f, 2.5, sfxBus, t, endF);
+    tone("triangle", f * 0.45, endF * 0.5, d, g * 0.6, sfxBus, t);
+  };
+
+  const explosion = () => {
+    if (!ensure()) return;
+    const t = now();
+    tone("sine", 95, 24, 0.65, 0.75, sfxBus, t);
+    noise(0.75, 0.62, "lowpass", 1100, 0.7, sfxBus, t, 110);
+  };
+
+  const enemyDeath = () => {
+    if (!ensure()) return;
+    const t = now();
+    tone("sawtooth", 260, 55, 0.24, 0.32, sfxBus, t);
+    noise(0.2, 0.28, "bandpass", 950, 1.5, sfxBus, t, 260);
+    tone("square", 110, 40, 0.28, 0.24, sfxBus, t + 0.04);
+  };
+
+  const reload = () => {
+    if (!ensure()) return;
+    const t = now();
+    tone("square", 680, 920, 0.045, 0.16, sfxBus, t);
+    noise(0.03, 0.16, "bandpass", 3200, 3, sfxBus, t + 0.12);
+    tone("triangle", 520, 1180, 0.06, 0.22, sfxBus, t + 0.14);
+  };
+
+  const pickup = () => {
+    if (!ensure()) return;
+    const t = now();
+    tone("sine", 523.25, 659.25, 0.07, 0.22, sfxBus, t);
+    tone("sine", 783.99, 1046.5, 0.11, 0.24, sfxBus, t + 0.065);
+  };
+
+  const hurt = () => {
+    if (!ensure()) return;
+    const t = now();
+    tone("sawtooth", 165, 62, 0.18, 0.42, sfxBus, t, "lowpass", 2);
+    noise(0.12, 0.25, "lowpass", 750, 1.2, sfxBus, t);
+  };
+
+  const ui = () => {
+    if (!ensure()) return;
+    tone("sine", 880, 1120, 0.04, 0.14, sfxBus, now());
+  };
+
+  const startPad = () => {
+    if (padOsc1) return;
+    const t = now();
+    padFilter = ctx.createBiquadFilter();
+    padFilter.type = "lowpass";
+    padFilter.Q.value = 3.5;
+    padGain = ctx.createGain();
+    padGain.gain.value = 0.16;
+    padOsc1 = ctx.createOscillator();
+    padOsc2 = ctx.createOscillator();
+    padOsc1.type = "sawtooth";
+    padOsc2.type = "sawtooth";
+    padOsc1.frequency.setValueAtTime(55, t);
+    padOsc2.frequency.setValueAtTime(55.45, t);
+    padOsc1.connect(padFilter);
+    padOsc2.connect(padFilter);
+    padFilter.connect(padGain);
+    padGain.connect(musicBus);
+    padOsc1.start(t);
+    padOsc2.start(t);
+  };
+
+  const stopPad = () => {
+    [padOsc1, padOsc2].forEach((o) => {
+      if (o) { try { o.stop(); o.disconnect(); } catch (_) {} }
+    });
+    padOsc1 = padOsc2 = padFilter = padGain = null;
+  };
+
+  const tick = () => {
+    if (!playing || !ctx) return;
+    if (ctx.state === "running") {
+      const t = now();
+      const s = step % 16;
+      const bassNotes = [55, 55, 65.41, 55, 73.42, 55, 61.74, 49];
+      if (padFilter) {
+        padFilter.frequency.setTargetAtTime(160 + intensity * 950, t, 0.08);
+        padGain.gain.setTargetAtTime(0.09 + intensity * 0.14, t, 0.1);
+      }
+      if (s % 4 === 0 || (intensity > 0.72 && s === 14)) {
+        tone("sine", 125 + intensity * 25, 36, 0.16, 0.45 + intensity * 0.2, musicBus, t);
+      }
+      if (intensity > 0.12 && (s % 2 === 0 || (intensity > 0.55 && s % 2 === 1))) {
+        const f = bassNotes[Math.floor(s / 2) % bassNotes.length];
+        tone("sawtooth", f, f * 0.96, 0.11, 0.14 + intensity * 0.16, musicBus, t, "lowpass", 4);
+      }
+      if (intensity > 0.25 && (s % 2 === 1 || intensity > 0.78)) {
+        const open = s % 4 === 2 && intensity > 0.6;
+        noise(open ? 0.09 : 0.03, (0.05 + intensity * 0.12) * (open ? 1.2 : 1), "highpass", 5800, 1.8, musicBus, t);
+      }
+      step++;
+    }
+    const ms = Math.round(60000 / (122 + intensity * 22) / 4);
+    timer = setTimeout(tick, ms);
+  };
+
+  const music = {
+    start() {
+      if (!ensure()) return;
+      if (playing) return;
+      playing = true;
+      step = 0;
+      startPad();
+      tick();
+    },
+    stop() {
+      playing = false;
+      clearTimeout(timer);
+      timer = null;
+      stopPad();
+    },
+    setIntensity(v) {
+      intensity = Math.max(0, Math.min(1, Number(v) || 0));
+    },
+  };
+
+  return { init, shoot, impact, explosion, enemyDeath, reload, pickup, hurt, ui, music };
+})();
 
 /* =========================================================================
    3. WEBAUDIO SYNTHESIZER (No external audio files)
@@ -498,20 +758,28 @@ function playNoise(dur, cutoff = 1200, gainVal = 0.22) {
   src.connect(filt); filt.connect(g); g.connect(ctx.destination);
   src.start();
 }
-function sfxShoot(id) {
-  if (id === 'pistol') { playNoise(0.11, 2200, 0.22); playTone(260, 70, 0.1, 'triangle', 0.18); }
-  else if (id === 'smg') { playNoise(0.06, 2600, 0.16); playTone(320, 90, 0.06, 'sawtooth', 0.1); }
-  else if (id === 'shotgun') { playNoise(0.24, 950, 0.36); playTone(160, 38, 0.22, 'sawtooth', 0.24); }
-  else if (id === 'rifle') { playNoise(0.09, 1900, 0.24); playTone(220, 65, 0.09, 'sawtooth', 0.14); }
-  else if (id === 'rocket') { playNoise(0.32, 600, 0.32); playTone(120, 42, 0.3, 'sawtooth', 0.22); }
+function audioOn() { return save.sound !== false; }
+function _sfx(fn, arg) {
+  if (!audioOn()) return;
+  try { SFX.init(); fn(arg); } catch (e) {}
 }
-function sfxExplosion() { playNoise(0.45, 420, 0.45); playTone(95, 22, 0.42, 'sine', 0.35); }
-function sfxHit(hs) { playTone(hs ? 1100 : 720, hs ? 1600 : 480, 0.07, 'triangle', 0.16); }
-function sfxHurt() { playTone(150, 55, 0.16, 'sawtooth', 0.2); }
-function sfxReload() { playTone(420, 680, 0.08, 'square', 0.09); }
-function sfxPickup() { playTone(520, 980, 0.14, 'sine', 0.16); }
-function sfxWin() { playTone(440, 880, 0.25, 'triangle', 0.18); setTimeout(() => playTone(660, 1100, 0.3, 'triangle', 0.18), 140); }
-function sfxLose() { playTone(260, 90, 0.45, 'sawtooth', 0.2); }
+function sfxShoot(id) { _sfx(SFX.shoot, id); }
+function sfxImpact(id) { _sfx(SFX.impact, id); }
+function sfxExplosion() { _sfx(SFX.explosion); }
+function sfxEnemyDeath() { _sfx(SFX.enemyDeath); }
+function sfxHit(hs) { _sfx(SFX.impact, getWeapon().id); if (hs) _sfx(SFX.ui); }
+function sfxHurt() { _sfx(SFX.hurt); }
+function sfxReload() { _sfx(SFX.reload); }
+function sfxPickup() { _sfx(SFX.pickup); }
+function sfxUi() { _sfx(SFX.ui); }
+function sfxWin() { _sfx(SFX.ui); try { SFX.music.setIntensity(0.12); } catch (e) {} }
+function sfxLose() { _sfx(SFX.hurt); try { SFX.music.setIntensity(0.08); } catch (e) {} }
+function musicStart(intensity) {
+  if (!audioOn()) return;
+  try { SFX.init(); SFX.music.start(); SFX.music.setIntensity(intensity); } catch (e) {}
+}
+function musicStop() { try { SFX.music.stop(); } catch (e) {} }
+function musicIntensity(v) { try { SFX.music.setIntensity(v); } catch (e) {} }
 
 /* =========================================================================
    4. PROCEDURAL CANVAS TEXTURES & SVG FALLBACK ICONS
@@ -587,6 +855,9 @@ scene.add(ambLight, dirLight);
 // Viewmodel (Weapon in front of camera)
 const weaponGroup = new THREE.Group();
 camera.add(weaponGroup);
+const vmLight = new THREE.PointLight(0xffffff, 1.6, 4);
+vmLight.position.set(0.35, 0.1, 0.15);
+camera.add(vmLight);
 const muzzleFlash = new THREE.Mesh(
   new THREE.SphereGeometry(0.11, 8, 8),
   new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9 })
@@ -596,16 +867,52 @@ weaponGroup.add(muzzleFlash);
 
 function rebuildWeaponModel(w) {
   while (weaponGroup.children.length > 1) weaponGroup.remove(weaponGroup.children[1]);
-  const mat = new THREE.MeshStandardMaterial({ color: w.color, metalness: 0.65, roughness: 0.3 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.5, roughness: 0.5 });
-  const bodyLen = w.id === 'pistol' ? 0.36 : w.id === 'smg' ? 0.48 : w.id === 'rocket' ? 0.78 : 0.68;
-  const bodyRad = w.id === 'rocket' ? 0.085 : 0.05;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(bodyRad * 1.6, bodyRad * 1.8, bodyLen), mat);
-  body.position.set(0.28, -0.24, -0.45);
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.08), dark);
-  grip.position.set(0.28, -0.34, -0.32); grip.rotation.x = 0.25;
-  weaponGroup.add(body, grip);
-  muzzleFlash.position.set(0.28, -0.23, -0.45 - bodyLen * 0.55);
+  const mat = new THREE.MeshStandardMaterial({ color: w.color, metalness: 0.7, roughness: 0.3 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.5, roughness: 0.55 });
+  const g = new THREE.Group();
+  const id = w.id;
+  const len = id === 'pistol' ? 0.34 : id === 'smg' ? 0.5 : id === 'shotgun' ? 0.7 : id === 'rifle' ? 0.66 : 0.78;
+  const rad = id === 'rocket' ? 0.085 : id === 'shotgun' ? 0.055 : 0.045;
+
+  const recv = new THREE.Mesh(new THREE.BoxGeometry(rad * 2.2, rad * 2.6, len), mat);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.55, rad * 0.55, len * 0.8, 10), dark);
+  barrel.rotation.x = Math.PI / 2; barrel.position.set(0, rad * 0.25, -len * 0.75);
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(rad * 1.6, rad * 3.4, rad * 2.0), dark);
+  grip.position.set(0, -rad * 2.2, len * 0.18); grip.rotation.x = 0.28;
+  g.add(recv, barrel, grip);
+
+  if (id === 'smg' || id === 'rifle') {
+    const mag = new THREE.Mesh(new THREE.BoxGeometry(rad * 1.4, rad * 3.6, rad * 2.2), dark);
+    mag.position.set(0, -rad * 2.4, -len * 0.05); mag.rotation.x = -0.12; g.add(mag);
+    const stock = new THREE.Mesh(new THREE.BoxGeometry(rad * 1.7, rad * 2.0, len * 0.35), mat);
+    stock.position.set(0, -rad * 0.2, len * 0.78); g.add(stock);
+  }
+  if (id === 'rifle') {
+    const scope = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.9, rad * 0.9, len * 0.4, 10), dark);
+    scope.rotation.x = Math.PI / 2; scope.position.set(0, rad * 2.3, -len * 0.1); g.add(scope);
+  }
+  if (id === 'shotgun') {
+    const pump = new THREE.Mesh(new THREE.BoxGeometry(rad * 3.0, rad * 2.4, len * 0.28), mat);
+    pump.position.set(0, -rad * 1.7, -len * 0.3); g.add(pump);
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.8, rad * 0.8, len * 0.7, 10), dark);
+    tube.rotation.x = Math.PI / 2; tube.position.set(0, -rad * 1.2, -len * 0.42); g.add(tube);
+  }
+  if (id === 'rocket') {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(rad * 1.5, rad * 2.4, 12), dark);
+    cone.rotation.x = -Math.PI / 2; cone.position.set(0, 0, -len * 0.62); g.add(cone);
+    const sight = new THREE.Mesh(new THREE.BoxGeometry(rad * 0.6, rad * 2.0, rad * 0.6), dark);
+    sight.position.set(0, rad * 2.4, -len * 0.1); g.add(sight);
+  }
+  if (id === 'pistol') {
+    const slide = new THREE.Mesh(new THREE.BoxGeometry(rad * 2.4, rad * 1.0, len * 0.9), dark);
+    slide.position.set(0, rad * 1.5, -len * 0.05); g.add(slide);
+  }
+
+  g.scale.setScalar(0.72);
+  g.position.set(0.3, -0.28, -0.6);
+  g.rotation.set(0.03, -0.08, 0);
+  weaponGroup.add(g);
+  muzzleFlash.position.set(0.3, -0.28 + rad * 0.25 * 0.72, -0.6 - len * 0.78);
 }
 
 window.addEventListener('resize', () => {
@@ -673,6 +980,83 @@ function createEnemyHealthBar() {
   const g = new THREE.Group();
   g.add(bg, fill);
   return { group: g, fill };
+}
+
+
+/* --- Enemy models: low-poly humanoids, three classes --- */
+function getEnemyType(level, index, boss = false) {
+  if (boss) return 'heavy';
+  if (level <= 10) return index % 4 === 0 ? 'runner' : 'grunt';
+  if (level <= 30) return index % 5 === 0 ? 'heavy' : index % 2 === 0 ? 'runner' : 'grunt';
+  if (level <= 60) return index % 3 === 0 ? 'heavy' : index % 2 === 0 ? 'runner' : 'grunt';
+  return index % 2 === 0 ? 'heavy' : index % 3 === 0 ? 'runner' : 'grunt';
+}
+
+function buildEnemyModel(type, scale, boss) {
+  const base = {
+    grunt:  { body: 0x64748b, trim: 0x94a3b8, eye: 0xef4444 },
+    runner: { body: 0x0ea5e9, trim: 0x7dd3fc, eye: 0xfbbf24 },
+    heavy:  { body: 0x7f1d1d, trim: 0xf97316, eye: 0xfbbf24 }
+  }[type] || { body: 0x64748b, trim: 0x94a3b8, eye: 0xef4444 };
+  const c = boss ? { body: 0x7f1d1d, trim: 0xfbbf24, eye: 0xffedd5 } : base;
+  const group = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: c.body, roughness: 0.55, metalness: 0.35, emissive: c.body, emissiveIntensity: 0.22 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: c.trim, roughness: 0.4, metalness: 0.5, emissive: c.trim, emissiveIntensity: 0.3 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.72 * scale, 0.95 * scale, 0.42 * scale), bodyMat);
+  torso.position.y = 1.15 * scale; torso.castShadow = true; torso.userData.part = 'body';
+  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.8 * scale, 0.34 * scale, 0.46 * scale), trimMat);
+  chest.position.y = 1.42 * scale; chest.castShadow = true; chest.userData.part = 'body';
+  const hips = new THREE.Mesh(new THREE.BoxGeometry(0.6 * scale, 0.26 * scale, 0.4 * scale), darkMat);
+  hips.position.y = 0.68 * scale; hips.castShadow = true; hips.userData.part = 'body';
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.4 * scale, 0.4 * scale, 0.4 * scale), bodyMat);
+  head.position.y = 1.82 * scale; head.castShadow = true; head.userData.part = 'head';
+  const visor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.34 * scale, 0.09 * scale, 0.05 * scale),
+    new THREE.MeshStandardMaterial({ color: c.eye, emissive: c.eye, emissiveIntensity: 1.4 })
+  );
+  visor.position.set(0, 0.02 * scale, -0.21 * scale);
+  head.add(visor);
+
+  const parts = [];
+  function limb(w, h, d, mat, px, py, kind, side) {
+    const pivot = new THREE.Group();
+    pivot.position.set(px, py, 0);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.y = -h / 2; mesh.castShadow = true;
+    pivot.add(mesh);
+    pivot.userData.limb = kind; pivot.userData.side = side;
+    group.add(pivot); parts.push(pivot);
+    return pivot;
+  }
+  limb(0.22 * scale, 0.7 * scale, 0.26 * scale, darkMat, 0.18 * scale, 0.7 * scale, 'leg', 1);
+  limb(0.22 * scale, 0.7 * scale, 0.26 * scale, darkMat, -0.18 * scale, 0.7 * scale, 'leg', -1);
+  limb(0.17 * scale, 0.6 * scale, 0.2 * scale, bodyMat, 0.46 * scale, 1.52 * scale, 'arm', 1);
+  limb(0.17 * scale, 0.6 * scale, 0.2 * scale, bodyMat, -0.46 * scale, 1.52 * scale, 'arm', -1);
+
+  const gun = new THREE.Mesh(new THREE.BoxGeometry(0.12 * scale, 0.13 * scale, 0.55 * scale), darkMat);
+  gun.position.set(0.3 * scale, 1.06 * scale, -0.32 * scale);
+  gun.castShadow = true;
+  group.add(gun);
+
+  group.add(torso, chest, hips, head);
+  return { group, body: torso, head, parts };
+}
+
+/* --- Per-weapon impact effects --- */
+const WEAPON_FX = {
+  pistol:  { color: 0xffe066, count: 7,  size: 0.09, speed: 8 },
+  smg:     { color: 0x7dd3fc, count: 5,  size: 0.07, speed: 9 },
+  shotgun: { color: 0xfb923c, count: 16, size: 0.12, speed: 11 },
+  rifle:   { color: 0xa3e635, count: 9,  size: 0.08, speed: 9 },
+  rocket:  { color: 0xf97316, count: 22, size: 0.14, speed: 14 }
+};
+function impactFx(pos, isHead) {
+  const wp = getWeapon();
+  const fx = WEAPON_FX[wp.id] || WEAPON_FX.pistol;
+  spawnParticles(pos, isHead ? 0xfbbf24 : fx.color, isHead ? fx.count + 5 : fx.count, fx.speed, isHead ? fx.size * 1.25 : fx.size);
 }
 
 function buildLevel(levelNum) {
@@ -755,17 +1139,14 @@ function buildLevel(levelNum) {
   // Spawn Enemies
   for (let i = 0; i < cfg.enemies; i++) {
     const boss = cfg.isBoss && i === 0;
-    const scale = boss ? 1.55 : 1.0;
-    const group = new THREE.Group();
-    const bodyMat = new THREE.MeshStandardMaterial({ color: boss ? 0xb91c1c : 0xe11d48, roughness: 0.45 });
-    const headMat = new THREE.MeshStandardMaterial({ color: boss ? 0xfbbf24 : 0xfda4af, roughness: 0.4 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.9 * scale, 1.35 * scale, 0.55 * scale), bodyMat);
-    body.position.y = 0.72 * scale; body.castShadow = true; body.userData.part = 'body';
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.55 * scale, 0.55 * scale, 0.55 * scale), headMat);
-    head.position.y = 1.68 * scale; head.castShadow = true; head.userData.part = 'head';
+    const type = boss ? 'heavy' : getEnemyType(cfg.num, i);
+    const scale = boss ? 1.7 : type === 'heavy' ? 1.22 : type === 'runner' ? 0.9 : 1.0;
+    const model = buildEnemyModel(type, scale, boss);
+    const group = model.group;
+    const body = model.body, head = model.head;
     const hpBar = createEnemyHealthBar();
-    hpBar.group.position.y = 2.35 * scale;
-    group.add(body, head, hpBar.group);
+    hpBar.group.position.y = 2.45 * scale;
+    group.add(hpBar.group);
 
     let ex = 0, ez = 0;
     for (let t = 0; t < 25; t++) {
@@ -775,13 +1156,17 @@ function buildLevel(levelNum) {
     }
     group.position.set(ex, 0, ez);
     WORLD.arenaGroup.add(group);
-    const maxHp = boss ? Math.round(cfg.enemyHp * 3.2) : cfg.enemyHp;
+    const hpMul = type === 'heavy' ? 2.4 : type === 'runner' ? 0.7 : 1.0;
+    const spMul = type === 'runner' ? 1.6 : type === 'heavy' ? 0.72 : 1.0;
+    const maxHp = boss ? Math.round(cfg.enemyHp * 3.2) : Math.round(cfg.enemyHp * hpMul);
     const enemy = {
       group, body, head, hpFill: hpBar.fill, hpGroup: hpBar.group,
+      type, parts: model.parts, dead: false, removed: false, deathTimer: 0, deathDuration: 0.75,
+      walkPhase: Math.random() * 6.28,
       hp: maxHp, maxHp, boss, scale,
-      speed: boss ? cfg.enemySpeed * 0.85 : cfg.enemySpeed * (0.85 + Math.random() * 0.3),
+      speed: boss ? cfg.enemySpeed * 0.85 : cfg.enemySpeed * spMul * (0.85 + Math.random() * 0.3),
       dmg: boss ? Math.round(cfg.enemyDmg * 1.5) : cfg.enemyDmg,
-      preferDist: boss ? 10 : 7 + Math.random() * 8,
+      preferDist: type === 'runner' ? 3.5 : type === 'heavy' ? 15 : 7 + Math.random() * 8,
       fireTimer: 0.8 + Math.random() * cfg.fireInterval,
       strafeDir: Math.random() > 0.5 ? 1 : -1
     };
@@ -792,8 +1177,8 @@ function buildLevel(levelNum) {
   updateHUD();
 }
 
-function spawnParticles(pos, color, count = 8, speed = 7) {
-  const geo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
+function spawnParticles(pos, color, count = 8, speed = 7, size = 0.12) {
+  const geo = new THREE.BoxGeometry(size, size, size);
   const mat = new THREE.MeshBasicMaterial({ color });
   for (let i = 0; i < count; i++) {
     const m = new THREE.Mesh(geo, mat);
@@ -889,22 +1274,24 @@ function damageEnemy(enemy, amount, isHead, hitPoint) {
   const hm = document.getElementById('hitmarker');
   hm.classList.toggle('headshot', !!isHead);
   hm.style.opacity = '1';
-  spawnParticles(hitPoint || enemy.group.position.clone().add(new THREE.Vector3(0, 1.2, 0)), isHead ? 0xfbbf24 : 0xef4444, isHead ? 10 : 6);
+  impactFx(hitPoint || enemy.group.position.clone().add(new THREE.Vector3(0, 1.2 * enemy.scale, 0)), isHead);
   if (isHead) { WORLD.headshots++; showBanner('HEADSHOT!'); }
 
   const pct = Math.max(0, enemy.hp / enemy.maxHp);
   enemy.hpFill.scale.x = Math.max(0.001, pct);
   enemy.hpFill.material.color.setHex(pct > 0.5 ? 0x22c55e : pct > 0.25 ? 0xf59e0b : 0xef4444);
 
-  if (enemy.hp <= 0) {
-    WORLD.arenaGroup.remove(enemy.group);
-    WORLD.enemies = WORLD.enemies.filter(e => e !== enemy);
+  if (enemy.hp <= 0 && !enemy.dead) {
+    enemy.dead = true;
+    enemy.deathTimer = 0;
+    enemy.hpGroup.visible = false;
     WORLD.kills++;
     WORLD.score += (enemy.boss ? 500 : 100) + (isHead ? 50 : 0);
     WORLD.coinsEarned += enemy.boss ? 45 : 10;
-    spawnParticles(enemy.group.position.clone().add(new THREE.Vector3(0, 1.0, 0)), 0xf97316, 14, 9);
+    sfxEnemyDeath();
+    spawnParticles(enemy.group.position.clone().add(new THREE.Vector3(0, 1.0 * enemy.scale, 0)), 0xf97316, 14, 9);
     if (Math.random() < 0.35) spawnPickup(enemy.group.position, Math.random() < 0.55 ? 'med' : 'coin');
-    if (WORLD.enemies.length === 0) levelComplete();
+    if (WORLD.enemies.filter(e => !e.dead).length === 0) levelComplete();
   }
   updateHUD();
 }
@@ -1004,6 +1391,14 @@ function loop(now) {
   // Enemies AI
   const pPos = camera.position;
   for (const e of WORLD.enemies) {
+    if (e.dead) {
+      e.deathTimer += dt;
+      const t = Math.min(1, e.deathTimer / e.deathDuration);
+      e.group.rotation.z = -Math.PI * 0.48 * t;
+      e.group.position.y = -0.3 * t;
+      if (t >= 1 && !e.removed) { e.removed = true; WORLD.arenaGroup.remove(e.group); }
+      continue;
+    }
     const ep = e.group.position;
     const dx = pPos.x - ep.x, dz = pPos.z - ep.z;
     const dist = Math.hypot(dx, dz) || 0.001;
@@ -1022,6 +1417,13 @@ function loop(now) {
     }
     resolveMovement(ep, 0.7, half);
 
+    e.walkPhase += dt * (e.speed * 1.15 + 1.5);
+    const swing = Math.sin(e.walkPhase) * (e.type === 'runner' ? 0.75 : 0.5);
+    for (const pv of e.parts) {
+      if (pv.userData.limb === 'leg') pv.rotation.x = swing * pv.userData.side;
+      else if (pv.userData.limb === 'arm') pv.rotation.x = -swing * 0.55 * pv.userData.side;
+    }
+
     e.fireTimer -= dt;
     if (e.fireTimer <= 0 && dist < 38) {
       e.fireTimer = WORLD.cfg.fireInterval * (0.8 + Math.random() * 0.5);
@@ -1036,6 +1438,8 @@ function loop(now) {
       WORLD.bullets.push({ mesh: m, vel: dir.multiplyScalar(19), fromPlayer: false, dmg: e.dmg, life: 3.0 });
     }
   }
+
+  if (WORLD.enemies.some(e => e.removed)) WORLD.enemies = WORLD.enemies.filter(e => !e.removed);
 
   // Projectiles
   for (let i = WORLD.bullets.length - 1; i >= 0; i--) {
@@ -1117,6 +1521,7 @@ function loop(now) {
    9. UI, SCREENS, SHOP & LEVEL SELECT
    ========================================================================= */
 function showScreen(id) {
+  if (id === 'start' || id === 'levels' || id === 'shop' || id === 'howto') musicStop();
   document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
   if (id) document.getElementById('screen-' + id).classList.remove('hidden');
   document.getElementById('hud').classList.toggle('active', id === null);
@@ -1147,6 +1552,7 @@ function updateHUD() {
 function startLevel(num) {
   ensureAudio();
   buildLevel(num);
+  musicStart(0.3 + Math.min(0.65, num / 140));
   WORLD.state = 'playing';
   showScreen(null);
   if (!isTouch && canvas.requestPointerLock) canvas.requestPointerLock();
@@ -1161,10 +1567,15 @@ function levelComplete() {
   if (WORLD.cfg.num >= save.unlockedLevel && save.unlockedLevel < 100) save.unlockedLevel = WORLD.cfg.num + 1;
   const prevBest = save.bestScores[WORLD.cfg.num] || 0;
   if (WORLD.score > prevBest) save.bestScores[WORLD.cfg.num] = WORLD.score;
+  const hpFrac = WORLD.maxHp > 0 ? WORLD.hp / WORLD.maxHp : 0;
+  const stars = hpFrac >= 0.75 ? 3 : hpFrac >= 0.4 ? 2 : 1;
+  save.stars = save.stars || {};
+  if ((save.stars[WORLD.cfg.num] || 0) < stars) save.stars[WORLD.cfg.num] = stars;
   persistSave();
   document.getElementById('win-stats').innerHTML = `
     <div class="stat-row"><span>Level</span><b>${WORLD.cfg.num} (${WORLD.cfg.theme.name})</b></div>
     <div class="stat-row"><span>Score</span><b>${WORLD.score} (Best: ${save.bestScores[WORLD.cfg.num]})</b></div>
+    <div class="stat-row"><span>Rating</span><b style="color:#fde68a;">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</b></div>
     <div class="stat-row"><span>Headshots</span><b>${WORLD.headshots}</b></div>
     <div class="stat-row"><span>Coins Earned</span><b style="color:#fde68a;">+${reward} 🪙</b></div>`;
   document.getElementById('btn-next-level').style.display = WORLD.cfg.num < 100 ? 'inline-block' : 'none';
@@ -1195,7 +1606,7 @@ function renderLevels() {
     div.className = 'level-tile' + (locked ? ' locked' : '') + (best ? ' cleared' : '') + (lv.num === save.unlockedLevel ? ' current' : '');
     div.innerHTML = `<div class="level-num">${locked ? '🔒' : lv.num}</div>
       <div class="level-theme">${lv.isBoss ? 'BOSS' : lv.theme.name}</div>
-      ${best ? `<div class="level-best">★ ${best}</div>` : ''}`;
+      ${(save.stars && save.stars[lv.num]) ? `<div class="level-stars">${'★'.repeat(save.stars[lv.num])}${'☆'.repeat(3 - save.stars[lv.num])}</div>` : (best ? `<div class="level-best">★ ${best}</div>` : '')}`;
     if (!locked) div.onclick = () => startLevel(lv.num);
     grid.appendChild(div);
   }
@@ -1222,7 +1633,7 @@ function renderShop() {
       : `<span>HEALTH: <b>${item.health}</b></span>
          <span>SPEED: <b>${item.speed}</b></span>`;
     card.innerHTML = `
-      <div class="shop-art"><img src="${item.img}" alt="${item.name}"></div>
+      <div class="shop-art${shopTab === 'chars' ? ' tall' : ''}"><img src="${item.img}" alt="${item.name}"></div>
       <div class="shop-name">${item.name}</div>
       <div class="shop-stats">${stats}</div>
       <button class="${eq ? 'btn-ok' : owned ? '' : 'btn-primary'}" ${eq ? 'disabled' : ''}>

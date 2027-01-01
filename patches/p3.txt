@@ -1,0 +1,157 @@
+function rebuildWeaponModel(w) {
+  while (weaponGroup.children.length > 1) {
+    weaponGroup.remove(weaponGroup.children[1]);
+  }
+
+  const metal = new THREE.MeshStandardMaterial({
+    color: w.color, metalness: .78, roughness: .25, flatShading: true
+  });
+
+  const dark = new THREE.MeshStandardMaterial({
+    color: 0x111923, metalness: .55, roughness: .38
+  });
+
+  const polymer = new THREE.MeshStandardMaterial({
+    color: 0x303b49, roughness: .75
+  });
+
+  const detail = new THREE.MeshStandardMaterial({
+    color: 0xc49a45, metalness: .7, roughness: .3
+  });
+
+  const rig = new THREE.Group();
+  weaponGroup.add(rig);
+
+  const parts = {};
+  const add = (name, geometry, material, position, rotation) => {
+    const mesh = makeWeaponPart(
+      geometry, material, rig, position, rotation
+    );
+    parts[name] = mesh;
+    return mesh;
+  };
+
+  const barrelLength = {
+    pistol: .34,
+    smg: .48,
+    rifle: .68,
+    shotgun: .72,
+    rocket: .82
+  }[w.id] || .55;
+
+  const barrelRadius = w.id === 'rocket' ? .105 : .055;
+
+  // Receiver
+  add('receiver',
+    new THREE.BoxGeometry(.13,.14,barrelLength*.85),
+    metal, [.28,-.235,-.48]);
+
+  // Barrel
+  add('barrel',
+    new THREE.CylinderGeometry(
+      barrelRadius*.78, barrelRadius*.78,
+      barrelLength*.85, 12
+    ),
+    dark, [.28,-.205,-.48-barrelLength*.55],
+    [Math.PI/2,0,0]
+  );
+
+  // Muzzle ring
+  add('muzzle',
+    new THREE.CylinderGeometry(
+      barrelRadius*1.1, barrelRadius*1.1, .055, 12
+    ),
+    detail, [.28,-.205,-.48-barrelLength*.96],
+    [Math.PI/2,0,0]
+  );
+
+  // Grip
+  add('grip',
+    new THREE.BoxGeometry(.09,.22,.12),
+    polymer, [.28,-.36,-.35],
+    [.22,0,0]
+  );
+
+  // Trigger guard
+  add('trigger',
+    new THREE.TorusGeometry(.065,.012,5,10),
+    dark, [.28,-.30,-.40],
+    [Math.PI/2,0,0]
+  );
+
+  // Sight
+  add('sight',
+    new THREE.BoxGeometry(.055,.065,.09),
+    detail, [.28,-.12,-.43]
+  );
+
+  // Magazine
+  if (w.id !== 'pistol') {
+    const magazine = add('magazine',
+      new THREE.BoxGeometry(.09,.19,.13),
+      dark, [.28,-.38,-.54]
+    );
+
+    magazine.userData.reloadPart = true;
+  }
+
+  // Foregrip
+  if (w.id === 'smg' || w.id === 'rifle') {
+    add('foregrip',
+      new THREE.BoxGeometry(.10,.17,.12),
+      polymer, [.28,-.34,-.68]
+    );
+  }
+
+  // Shotgun pump
+  if (w.id === 'shotgun') {
+    add('pump',
+      new THREE.CylinderGeometry(.045,.045,.30,8),
+      polymer, [.28,-.30,-.48],
+      [Math.PI/2,0,0]
+    );
+  }
+
+  // Rocket launcher housing
+  if (w.id === 'rocket') {
+    add('housing',
+      new THREE.CylinderGeometry(.12,.12,.48,8),
+      metal, [.28,-.19,-.55],
+      [Math.PI/2,0,0]
+    );
+
+    for (let j=0;j<4;j++) {
+      add('fin'+j,
+        new THREE.BoxGeometry(.16,.025,.11),
+        detail, [.28,-.19,-.77],
+        [0,0,j*Math.PI/2]
+      );
+    }
+  }
+
+  // Weapon-mounted sight rail
+  if (w.id === 'rifle' || w.id === 'sniper') {
+    add('rail',
+      new THREE.BoxGeometry(.07,.035,.35),
+      dark, [.28,-.115,-.60]
+    );
+
+    add('scope',
+      new THREE.CylinderGeometry(.045,.045,.22,10),
+      metal, [.28,-.055,-.60],
+      [Math.PI/2,0,0]
+    );
+  }
+
+  weaponGroup.userData.rig = rig;
+  weaponGroup.userData.parts = parts;
+  weaponGroup.userData.recoil = 0;
+  weaponGroup.userData.reloadPhase = 0;
+
+  muzzleFlash.position.set(
+    .28,-.20,-.48-barrelLength*.98
+  );
+
+  weaponGroup.position.set(0,0,0);
+  weaponGroup.rotation.set(0,0,0);
+}

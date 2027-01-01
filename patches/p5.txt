@@ -1,0 +1,27 @@
+function getEnemyType(level, index, boss = false) {
+  if (boss) return 'heavy';
+
+  // Early levels: mostly basic enemies.
+  if (level <= 10) {
+    return index % 4 === 0 ? 'runner' : 'grunt';
+  }
+
+  // Medium levels: mixed enemy squads.
+  if (level <= 30) {
+    return index % 5 === 0 ? 'heavy'
+      : index % 2 === 0 ? 'runner'
+      : 'grunt';
+  }
+
+  // Advanced levels: stronger mixed squads.
+  if (level <= 60) {
+    return index % 3 === 0 ? 'heavy'
+      : index % 2 === 0 ? 'runner'
+      : 'grunt';
+  }
+
+  // Late levels: increased heavy enemy presence.
+  return index % 2 === 0 ? 'heavy'
+    : index % 3 === 0 ? 'runner'
+    : 'grunt';
+}

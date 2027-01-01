@@ -1,0 +1,15 @@
+if (e.dead) {
+  e.deathTimer += dt;
+  const t = Math.min(1, e.deathTimer / e.deathDuration);
+
+  e.group.rotation.z = -Math.PI * 0.48 * t;
+  e.group.position.y = -0.15 * t;
+  e.group.scale.setScalar(1 - t * 0.12);
+
+  if (t >= 1) {
+    WORLD.arenaGroup.remove(e.group);
+    WORLD.enemies = WORLD.enemies.filter(enemy => enemy !== e);
+    if (WORLD.enemies.length === 0) levelComplete();
+  }
+  continue;
+}
