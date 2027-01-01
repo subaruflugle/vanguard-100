@@ -433,6 +433,7 @@ const LEVELS = Array.from({ length: 100 }, (_, i) => {
     fireInterval: Math.max(0.75, 2.2 - num * 0.014),
     arenaSize: Math.min(72, 40 + Math.floor(num / 10) * 3.5),
     obstacles: Math.min(18, 6 + Math.floor(num * 0.14)),
+    layout: ['open', 'lanes', 'pillars', 'bunker'][(num - 1) % 4],
     coinReward: 40 + num * 8 + (isBoss ? 120 : 0)
   };
 });
@@ -1330,23 +1331,63 @@ function buildLevel(levelNum) {
     WORLD.arenaGroup.add(m);
   }
 
-  // Cover Obstacles
+  // Cover Obstacles - layout driven so arenas read differently level to level
   const obsMat = new THREE.MeshStandardMaterial({ map: makeGridTexture(th.wallB, th.wallA, th.accent), roughness: 0.72 });
-  for (let i = 0; i < cfg.obstacles; i++) {
-    const w = 2.4 + Math.random() * 3.2;
-    const h = 2.0 + Math.random() * 2.4;
-    const d = 2.4 + Math.random() * 3.2;
-    let ox = 0, oz = 0;
-    for (let tries = 0; tries < 20; tries++) {
-      ox = (Math.random() * 2 - 1) * (half - 5);
-      oz = (Math.random() * 2 - 1) * (half - 5);
-      if (Math.hypot(ox, oz) > 8) break;
-    }
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), obsMat);
+  const crateMat = new THREE.MeshStandardMaterial({ map: makeGridTexture(th.accent, th.wallB, null), roughness: 0.55, metalness: 0.15 });
+  function addObstacle(ox, oz, w, h, d, mat) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat || obsMat);
     mesh.position.set(ox, h / 2, oz);
     mesh.castShadow = true; mesh.receiveShadow = true;
     WORLD.arenaGroup.add(mesh);
     WORLD.colliders.push({ x: ox, z: oz, hw: w / 2 + 0.55, hd: d / 2 + 0.55, h });
+  }
+  const layout = cfg.layout || 'open';
+  WORLD.layout = layout;
+  if (layout === 'lanes') {
+    for (let lane = -1; lane <= 1; lane++) {
+      const lx = lane * half * 0.5;
+      for (let s = 0; s < 3; s++) {
+        if (lane === 0 && s === 1) continue;          // keep the spawn point clear
+        if (Math.random() < 0.22) continue;
+        addObstacle(lx, -half * 0.6 + s * half * 0.6, 1.5, 2.6 + Math.random() * 1.5, half * 0.4);
+      }
+    }
+    for (let i = 0; i < Math.floor(cfg.obstacles * 0.4); i++) {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      addObstacle(side * (half * 0.18 + Math.random() * half * 0.16), (Math.random() * 2 - 1) * (half - 6), 2.2, 1.8, 2.2, crateMat);
+    }
+  } else if (layout === 'pillars') {
+    for (let gx = 0; gx < 3; gx++) for (let gz = 0; gz < 3; gz++) {
+      if (gx === 1 && gz === 1) continue;
+      addObstacle((gx - 1) * half * 0.55, (gz - 1) * half * 0.55, 3.0, 4.2, 3.0);
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.4;
+      addObstacle(Math.sin(a) * half * 0.28, Math.cos(a) * half * 0.28, 2.0, 1.4, 2.0, crateMat);
+    }
+  } else if (layout === 'bunker') {
+    const ringR = Math.min(half * 0.42, 12);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      addObstacle(Math.sin(a) * ringR, Math.cos(a) * ringR, 3.0, 2.2, 1.4);
+    }
+    for (let i = 0; i < Math.floor(cfg.obstacles * 0.6); i++) {
+      const a = Math.random() * Math.PI * 2, r = half * (0.55 + Math.random() * 0.3);
+      addObstacle(Math.sin(a) * r, Math.cos(a) * r, 2.0 + Math.random() * 2.4, 1.8 + Math.random() * 1.6, 2.0 + Math.random() * 2.4, crateMat);
+    }
+  } else {
+    for (let i = 0; i < cfg.obstacles; i++) {
+      const w = 2.4 + Math.random() * 3.2;
+      const h = 2.0 + Math.random() * 2.4;
+      const d = 2.4 + Math.random() * 3.2;
+      let ox = 0, oz = 0;
+      for (let tries = 0; tries < 20; tries++) {
+        ox = (Math.random() * 2 - 1) * (half - 5);
+        oz = (Math.random() * 2 - 1) * (half - 5);
+        if (Math.hypot(ox, oz) > 8) break;
+      }
+      addObstacle(ox, oz, w, h, d);
+    }
   }
 
   // Spawn Player
@@ -1414,7 +1455,9 @@ function buildLevel(levelNum) {
       dmg: boss ? Math.round(cfg.enemyDmg * 1.5) : cfg.enemyDmg,
       preferDist: type === 'runner' ? 3.5 : type === 'heavy' ? 15 : 7 + Math.random() * 8,
       fireTimer: 0.8 + Math.random() * cfg.fireInterval,
-      strafeDir: Math.random() > 0.5 ? 1 : -1
+      strafeDir: Math.random() > 0.5 ? 1 : -1,
+      navTimer: 0, navA: 0, reposition: 1 + Math.random() * 2,
+      lastX: 0, lastZ: 0, stuckT: 0, unstuckA: 0, unstuckT: 0, los: true
     };
     group.traverse(o => {
       if (!o.isMesh) return;
@@ -1586,6 +1629,43 @@ function resolveMovement(pos, radius, half) {
   }
 }
 
+// Line-of-sight and steering helpers for enemy navigation
+function segmentBlocked(x0, z0, x1, z1, rad) {
+  const dx = x1 - x0, dz = z1 - z0;
+  for (const c of WORLD.colliders) {
+    const cx = c.x - x0, cz = c.z - z0;
+    if (Math.abs(cx) > Math.abs(dx) + c.hw + 2 || Math.abs(cz) > Math.abs(dz) + c.hd + 2) continue;
+    const hw = c.hw - 0.55 + rad, hd = c.hd - 0.55 + rad;
+    let tmin = 0, tmax = 1, ok = true;
+    for (let axis = 0; axis < 2; axis++) {
+      const p = axis ? cz : cx, d = axis ? dz : dx, h = axis ? hd : hw;
+      if (Math.abs(d) < 1e-6) { if (Math.abs(p) > h) { ok = false; break; } continue; }
+      let t1 = (-h - p) / d, t2 = (h - p) / d;
+      if (t1 > t2) { const t = t1; t1 = t2; t2 = t; }
+      if (t1 > tmin) tmin = t1;
+      if (t2 < tmax) tmax = t2;
+      if (tmin > tmax) { ok = false; break; }
+    }
+    if (ok) return true;
+  }
+  return false;
+}
+
+function navAngle(ep, target, half) {
+  const desired = Math.atan2(target.x - ep.x, target.z - ep.z);
+  let best = desired, bestScore = -1e9;
+  for (let i = 0; i < 16; i++) {
+    const a = desired + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 8);
+    const px = ep.x + Math.sin(a) * 2.6, pz = ep.z + Math.cos(a) * 2.6;
+    if (Math.abs(px) > half - 1 || Math.abs(pz) > half - 1) continue;
+    let score = Math.cos(a - desired) * 2.0;
+    if (segmentBlocked(ep.x, ep.z, px, pz, 0.45)) score -= 3.2;
+    if (!segmentBlocked(px, pz, target.x, target.z, 0.3)) score += 1.2;
+    if (score > bestScore) { bestScore = score; best = a; }
+  }
+  return best;
+}
+
 /* =========================================================================
    8. MAIN LOOP (Delta-Time)
    ========================================================================= */
@@ -1706,16 +1786,41 @@ function loop(now) {
     e.group.rotation.y = Math.atan2(dx, dz);
     e.hpGroup.lookAt(pPos);
 
-    if (dist > e.preferDist + 1.5) {
-      ep.x += (dx / dist) * e.speed * dt;
-      ep.z += (dz / dist) * e.speed * dt;
+    const los = !segmentBlocked(ep.x, ep.z, pPos.x, pPos.z, 0.32);
+    e.los = los;
+    let mx = 0, mz = 0, spd = e.speed;
+    e.navTimer -= dt;
+    const wantsMove = !los || dist > e.preferDist + 1.5;
+    if (wantsMove) {
+      if (e.navTimer <= 0) {
+        e.navA = navAngle(ep, pPos, half);
+        e.navTimer = 0.16 + Math.random() * 0.1;
+      }
+      mx = Math.sin(e.navA); mz = Math.cos(e.navA);
+      if (!los) spd *= 1.12;                       // hunt harder when it cannot see you
     } else if (dist < e.preferDist - 2.0) {
-      ep.x -= (dx / dist) * e.speed * 0.7 * dt;
-      ep.z -= (dz / dist) * e.speed * 0.7 * dt;
+      const bx = -(dx / dist), bz = -(dz / dist);
+      if (segmentBlocked(ep.x, ep.z, ep.x + bx * 2.4, ep.z + bz * 2.4, 0.35)) {
+        mx = (-dz / dist) * e.strafeDir; mz = (dx / dist) * e.strafeDir;  // cover behind: side-step instead
+      } else { mx = bx; mz = bz; spd *= 0.7; }
     } else {
-      ep.x += (-dz / dist) * e.strafeDir * e.speed * 0.55 * dt;
-      ep.z += (dx / dist) * e.strafeDir * e.speed * 0.55 * dt;
+      const sx = (-dz / dist) * e.strafeDir, sz = (dx / dist) * e.strafeDir;
+      if (segmentBlocked(ep.x, ep.z, ep.x + sx * 3, ep.z + sz * 3, 0.35)) e.strafeDir *= -1;
+      mx = (-dz / dist) * e.strafeDir; mz = (dx / dist) * e.strafeDir;
+      spd *= 0.55;
+      e.reposition -= dt;
+      if (e.reposition <= 0) { e.reposition = 1.4 + Math.random() * 1.8; e.strafeDir *= -1; }
     }
+    // Unstick: if it barely moved while trying to, pick a fresh heading for a moment
+    if (wantsMove) {
+      const moved = Math.hypot(ep.x - e.lastX, ep.z - e.lastZ);
+      if (moved < e.speed * dt * 0.25) e.stuckT += dt; else e.stuckT = Math.max(0, e.stuckT - dt * 2);
+      if (e.stuckT > 0.5) { e.unstuckA = Math.random() * Math.PI * 2; e.unstuckT = 0.7; e.stuckT = 0; }
+    }
+    if (e.unstuckT > 0) { e.unstuckT -= dt; mx = Math.sin(e.unstuckA); mz = Math.cos(e.unstuckA); spd = e.speed; }
+    e.lastX = ep.x; e.lastZ = ep.z;
+    ep.x += mx * spd * dt;
+    ep.z += mz * spd * dt;
     resolveMovement(ep, 0.7, half);
 
     e.walkPhase += dt * (e.speed * 1.15 + 1.5);
@@ -1726,7 +1831,7 @@ function loop(now) {
     }
 
     e.fireTimer -= dt;
-    if (e.fireTimer <= 0 && dist < 38) {
+    if (e.fireTimer <= 0 && dist < 38 && e.los) {
       e.fireTimer = WORLD.cfg.fireInterval * (0.8 + Math.random() * 0.5) / (e.boss ? (1 + 0.35 * ((e.phase || 1) - 1)) : 1);
       const start = ep.clone().add(new THREE.Vector3(0, 1.35 * e.scale, 0));
       const dir = pPos.clone().sub(start).normalize();
