@@ -96,6 +96,9 @@
 
   /* Shop */
   .shop-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  .career { display: flex; gap: 22px; justify-content: center; margin: 0 0 20px; font-size: 11.5px;
+    letter-spacing: .1em; text-transform: uppercase; color: #94a3b8; font-weight: 700; }
+  .career b { color: #e2e8f0; }
   .set-grid { display: grid; gap: 12px; margin-top: 6px; }
   .set-row { display: grid; grid-template-columns: 150px 1fr 58px; align-items: center; gap: 12px;
     font-size: 12.5px; letter-spacing: .06em; text-transform: uppercase; color: #cbd5e1; font-weight: 700; }
@@ -294,8 +297,10 @@
   <h1>VANGUARD 100</h1>
   <div class="subtitle">100-Level Tactical 3D First-Person Shooter</div>
   <div style="margin-bottom:22px;" class="coin-pill" id="start-coins">🪙 0 COINS</div>
+  <div class="career" id="career-stats"></div>
   <div class="btn-row">
     <button class="btn-primary" id="btn-play">▶ Play</button>
+    <button id="btn-continue">Continue · Lvl <span id="continue-lv">1</span></button>
     <button id="btn-levels">Levels (100)</button>
     <button id="btn-shop">Shop</button>
     <button id="btn-howto">How to Play</button>
@@ -465,20 +470,27 @@ const LEVELS = Array.from({ length: 100 }, (_, i) => {
   const num = i + 1;
   const themeIdx = Math.floor((num - 1) / 5) % THEMES.length;
   const isBoss = num % 10 === 0;
+  // Modifiers keep the curve from being one long straight ramp
+  const mod = isBoss ? 'boss' : (num % 3 === 0) ? 'swarm' : (num % 5 === 0) ? 'elite' : 'normal';
+  const baseEnemies = Math.min(26, 3 + Math.floor(num * 0.32));
+  const baseHp = 45 + num * 5.2;
+  const modEnemies = mod === 'swarm' ? Math.round(baseEnemies * 1.55) : mod === 'elite' ? Math.max(3, Math.round(baseEnemies * 0.62)) : baseEnemies;
+  const modHp = mod === 'swarm' ? baseHp * 0.78 : mod === 'elite' ? baseHp * 1.45 : baseHp;
   return {
     num,
     themeIdx,
     theme: THEMES[themeIdx],
     isBoss,
-    enemies: Math.min(28, 3 + Math.floor(num * 0.35)),
-    enemyHp: Math.round(45 + num * 5.2),
+    mod,
+    enemies: modEnemies,
+    enemyHp: Math.round(modHp),
     enemyDmg: Math.round(5 + num * 0.25),
-    enemySpeed: 3.1 + Math.min(4.2, num * 0.045),
-    fireInterval: Math.max(0.75, 2.2 - num * 0.014),
+    enemySpeed: 3.1 + Math.min(4.2, num * 0.045) + (mod === 'elite' ? 0.25 : 0),
+    fireInterval: Math.max(0.75, 2.2 - num * 0.014) * (mod === 'swarm' ? 1.08 : mod === 'elite' ? 0.92 : 1),
     arenaSize: Math.min(72, 40 + Math.floor(num / 10) * 3.5),
     obstacles: Math.min(18, 6 + Math.floor(num * 0.14)),
     layout: ['open', 'lanes', 'pillars', 'bunker'][(num - 1) % 4],
-    coinReward: 40 + num * 8 + (isBoss ? 120 : 0)
+    coinReward: 40 + num * 8 + (isBoss ? 120 : 0) + (mod === 'elite' ? 60 : mod === 'swarm' ? 30 : 0)
   };
 });
 
@@ -1293,10 +1305,12 @@ function eMat(k, opts) { if (!ENEMY_MAT[k]) ENEMY_MAT[k] = new THREE.MeshStandar
 
 function getEnemyType(level, index, boss = false) {
   if (boss) return 'heavy';
-  if (level <= 10) return index % 4 === 0 ? 'runner' : 'grunt';
-  if (level <= 30) return index % 5 === 0 ? 'heavy' : index % 2 === 0 ? 'runner' : 'grunt';
-  if (level <= 60) return index % 3 === 0 ? 'heavy' : index % 2 === 0 ? 'runner' : 'grunt';
-  return index % 2 === 0 ? 'heavy' : index % 3 === 0 ? 'runner' : 'grunt';
+  if (level <= 6) return index % 5 === 0 ? 'runner' : 'grunt';
+  if (level <= 15) return index % 4 === 0 ? 'runner' : 'grunt';
+  if (level <= 30) return index % 6 === 0 ? 'heavy' : index % 3 === 0 ? 'runner' : 'grunt';
+  if (level <= 60) return index % 4 === 0 ? 'heavy' : index % 3 === 0 ? 'runner' : 'grunt';
+  if (level <= 85) return index % 3 === 0 ? 'heavy' : index % 3 === 1 ? 'runner' : 'grunt';
+  return index % 2 === 0 ? 'heavy' : 'runner';
 }
 
 function buildEnemyModel(type, scale, boss) {
@@ -1616,6 +1630,7 @@ function buildLevel(levelNum) {
   camera.rotation.order = 'YXZ';
 
   // Spawn Enemies in waves
+  WORLD.levelTime = 0;
   WORLD.spawnQueue = [];
   for (let i = 0; i < cfg.enemies; i++) WORLD.spawnQueue.push(i);
   WORLD.waveSize = Math.max(2, Math.ceil(cfg.enemies / 3));
@@ -1629,7 +1644,7 @@ function buildLevel(levelNum) {
   function spawnWave() {
     WORLD.waveNum++;
     WORLD.betweenWaves = false;
-    const n = Math.min(WORLD.waveSize, WORLD.spawnQueue.length);
+    const n = Math.min(WORLD.waveSize + Math.floor((WORLD.waveNum - 1) / 2), WORLD.spawnQueue.length);
     for (let k = 0; k < n; k++) spawnEnemy(WORLD.spawnQueue.shift());
     if (WORLD.waveNum > 1) showBanner('WAVE ' + WORLD.waveNum);
     updateHUD();
@@ -1921,6 +1936,7 @@ function loop(now) {
   const ch = getChar();
   const wp = getWeapon();
   const half = WORLD.cfg.arenaSize / 2;
+  WORLD.levelTime = (WORLD.levelTime || 0) + dt;
 
   // Player Movement (keyboard, touch stick and gamepad combine)
   pollGamepad(dt);
@@ -2243,7 +2259,20 @@ function showScreen(id) {
   updateCoinPills();
 }
 
+function updateCareer() {
+  const cleared = Object.keys(save.bestScores || {}).length;
+  document.getElementById('career-stats').innerHTML =
+    `<span>Cleared <b>${cleared}/100</b></span>` +
+    `<span>Kills <b>${save.totalKills || 0}</b></span>` +
+    `<span>Headshots <b>${save.totalHeadshots || 0}</b></span>` +
+    `<span>Runs <b>${save.totalClears || 0}</b></span>`;
+  const next = Math.min(100, Math.max(1, save.unlockedLevel || 1));
+  document.getElementById('continue-lv').textContent = next;
+  document.getElementById('btn-continue').style.display = (save.unlockedLevel || 1) > 1 ? 'inline-block' : 'none';
+}
+
 function updateCoinPills() {
+  if (document.getElementById('career-stats')) updateCareer();
   document.getElementById('start-coins').textContent = `🪙 ${save.coins} COINS`;
   document.getElementById('levels-coins').textContent = `🪙 ${save.coins}`;
   document.getElementById('shop-coins').textContent = `🪙 ${save.coins}`;
@@ -2251,7 +2280,8 @@ function updateCoinPills() {
 
 function updateHUD() {
   const wp = getWeapon(), ch = getChar();
-  document.getElementById('hud-level').textContent = `LVL ${WORLD.cfg.num} · ${WORLD.cfg.theme.name.toUpperCase()}`;
+  const modTag = WORLD.cfg.mod === 'swarm' ? ' · SWARM' : WORLD.cfg.mod === 'elite' ? ' · ELITE' : '';
+  document.getElementById('hud-level').textContent = `LVL ${WORLD.cfg.num} · ${WORLD.cfg.theme.name.toUpperCase()}${modTag}`;
   const alive = WORLD.enemies.filter(e => !e.dead).length;
   const queued = (WORLD.spawnQueue && WORLD.spawnQueue.length) || 0;
   document.getElementById('hud-enemies').textContent = `ENEMIES: ${alive + queued}`;
@@ -2283,6 +2313,15 @@ function levelComplete() {
   if (WORLD.cfg.num >= save.unlockedLevel && save.unlockedLevel < 100) save.unlockedLevel = WORLD.cfg.num + 1;
   const prevBest = save.bestScores[WORLD.cfg.num] || 0;
   if (WORLD.score > prevBest) save.bestScores[WORLD.cfg.num] = WORLD.score;
+  save.bestTimes = save.bestTimes || {};
+  const t = Math.max(1, Math.round(WORLD.levelTime || 0));
+  const prevTime = save.bestTimes[WORLD.cfg.num] || 0;
+  const isTimeBest = !prevTime || t < prevTime;
+  if (isTimeBest) save.bestTimes[WORLD.cfg.num] = t;
+  save.totalKills = (save.totalKills || 0) + WORLD.kills;
+  save.totalHeadshots = (save.totalHeadshots || 0) + WORLD.headshots;
+  save.totalClears = (save.totalClears || 0) + 1;
+  const fmt = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   const hpFrac = WORLD.maxHp > 0 ? WORLD.hp / WORLD.maxHp : 0;
   const stars = hpFrac >= 0.75 ? 3 : hpFrac >= 0.4 ? 2 : 1;
   save.stars = save.stars || {};
@@ -2292,6 +2331,7 @@ function levelComplete() {
     <div class="stat-row"><span>Level</span><b>${WORLD.cfg.num} (${WORLD.cfg.theme.name})</b></div>
     <div class="stat-row"><span>Score</span><b>${WORLD.score} (Best: ${save.bestScores[WORLD.cfg.num]})</b></div>
     <div class="stat-row"><span>Rating</span><b style="color:#fde68a;">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</b></div>
+    <div class="stat-row"><span>Time</span><b>${fmt(t)}${isTimeBest ? ' <span style="color:#f59e0b">NEW BEST</span>' : ' (Best: ' + fmt(save.bestTimes[WORLD.cfg.num]) + ')'}</b></div>
     <div class="stat-row"><span>Headshots</span><b>${WORLD.headshots}</b></div>
     <div class="stat-row"><span>Coins Earned</span><b style="color:#fde68a;">+${reward} 🪙</b></div>`;
   document.getElementById('btn-next-level').style.display = WORLD.cfg.num < 100 ? 'inline-block' : 'none';
@@ -2506,6 +2546,7 @@ function syncSoundBtns() {
   document.getElementById('btn-pause-sound').textContent = txt;
 }
 document.getElementById('btn-play').onclick = () => startLevel(save.unlockedLevel);
+document.getElementById('btn-continue').onclick = () => startLevel(Math.min(100, Math.max(1, save.unlockedLevel || 1)));
 document.getElementById('btn-levels').onclick = () => { renderLevels(); showScreen('levels'); };
 document.getElementById('btn-shop').onclick = () => { renderShop(); showScreen('shop'); };
 document.getElementById('btn-howto').onclick = () => showScreen('howto');
