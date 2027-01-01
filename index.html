@@ -1226,6 +1226,32 @@ function buildEnemyModel(type, scale, boss) {
     group.add(pad);
   });
 
+  // armour plating over the rounded body so it reads as gear, not a balloon
+  const plate = (w, h, d, x, y, z, rx, ry) => {
+    const m = new THREE.Mesh(eGeo('plate' + w + h + d, () => new THREE.BoxGeometry(w, h, d)), matTrim);
+    m.position.set(x, y, z);
+    if (rx) m.rotation.x = rx;
+    if (ry) m.rotation.y = ry;
+    m.castShadow = true; m.userData.part = 'body';
+    group.add(m);
+  };
+  plate(0.34 * b, 0.11, 0.1 * b, 0, 1.34, 0.145, -0.12);      // chest plate
+  plate(0.26 * b, 0.08, 0.08 * b, 0, 1.16, 0.155, -0.05);     // abdomen band
+  plate(0.1 * b, 0.22, 0.12 * b, 0.235 * b, 1.06, 0.02, 0, 0);  // side rig
+  plate(0.1 * b, 0.22, 0.12 * b, -0.235 * b, 1.06, 0.02, 0, 0);
+  // knee pads
+  [1, -1].forEach(sd => {
+    const knee = new THREE.Mesh(eGeo('knee', () => new THREE.SphereGeometry(0.075, 10, 8)), matTrim);
+    knee.scale.set(1, 0.8, 1.1);
+    knee.position.set(sd * 0.105 * b, 0.5, 0.075);
+    knee.castShadow = true;
+    group.add(knee);
+  });
+  // helmet crest
+  const crest = new THREE.Mesh(eGeo('crest', () => new THREE.BoxGeometry(0.03, 0.05, 0.2)), matTrim);
+  crest.position.set(0, 0.13, -0.01);
+  head.add(crest);
+
   // rifle in the hands
   const gun = new THREE.Group();
   const body = new THREE.Mesh(eGeo('gunbody', () => new THREE.BoxGeometry(0.055, 0.075, 0.42)), matSuit);
