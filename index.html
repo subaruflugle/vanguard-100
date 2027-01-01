@@ -183,6 +183,8 @@
   #hitmarker::before { left: 12px; top: 0; width: 4px; height: 28px; }
   #hitmarker::after { top: 12px; left: 0; height: 4px; width: 28px; }
   #hitmarker.headshot::before, #hitmarker.headshot::after { background: #ef4444; }
+  #vignette { position: fixed; inset: 0; pointer-events: none; z-index: 3;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0) 52%, rgba(0,0,0,.42) 100%); }
   #damage-flash {
     position: fixed; inset: 0; pointer-events: none; z-index: 9;
     background: radial-gradient(circle, transparent 45%, rgba(239,68,68,0.55) 100%);
@@ -246,6 +248,7 @@
 
 <canvas id="game-canvas"></canvas>
 <div id="damage-flash"></div>
+<div id="vignette"></div>
 
 <!-- HUD -->
 <div id="hud">
@@ -722,6 +725,21 @@ const SFX = (() => {
     tone("triangle", 520, 1180, 0.06, 0.22, sfxBus, t + 0.14);
   };
 
+  const wallHit = (soft = false) => {
+    if (!ensure()) return;
+    const t = now();
+    noise(soft ? 0.05 : 0.07, soft ? 0.12 : 0.2, "bandpass", soft ? 900 : 2600, soft ? 1.1 : 2.2, sfxBus, t, soft ? 400 : 900);
+    tone("sine", soft ? 180 : 260, soft ? 70 : 90, soft ? 0.06 : 0.09, soft ? 0.12 : 0.18, sfxBus, t);
+  };
+
+  const footstep = (sprint = false) => {
+    if (!ensure()) return;
+    const t = now();
+    const f = 90 + Math.random() * 40;
+    tone("sine", f * 1.6, f * 0.7, sprint ? 0.09 : 0.07, sprint ? 0.16 : 0.1, sfxBus, t);
+    noise(sprint ? 0.06 : 0.045, sprint ? 0.1 : 0.06, "lowpass", sprint ? 900 : 620, 1, sfxBus, t);
+  };
+
   const pickup = () => {
     if (!ensure()) return;
     const t = now();
@@ -825,7 +843,7 @@ const SFX = (() => {
     },
   };
 
-  return { init, shoot, impact, explosion, enemyDeath, reload, pickup, hurt, ui, music, setVolumes };
+  return { init, shoot, impact, explosion, enemyDeath, reload, pickup, hurt, ui, music, setVolumes, wallHit, footstep };
 })();
 
 /* =========================================================================
@@ -871,6 +889,8 @@ function sfxShoot(id) { _sfx(SFX.shoot, id); }
 function sfxImpact(id) { _sfx(SFX.impact, id); }
 function sfxExplosion() { _sfx(SFX.explosion); }
 function sfxEnemyDeath() { _sfx(SFX.enemyDeath); }
+function sfxWallHit(soft) { _sfx(SFX.wallHit, soft); }
+function sfxFootstep(sprint) { _sfx(SFX.footstep, sprint); }
 function sfxHit(hs) { _sfx(SFX.impact, getWeapon().id); if (hs) _sfx(SFX.ui); }
 function sfxHurt() { _sfx(SFX.hurt); }
 function sfxReload() { _sfx(SFX.reload); }
@@ -941,10 +961,37 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(74, window.innerWidth / window.innerHeight, 0.1, 220);
 scene.add(camera);
+
+// Studio-ish environment map: gives metal surfaces real reflections without any asset files
+function buildEnvironment() {
+  const envScene = new THREE.Scene();
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    uniforms: {
+      top: { value: new THREE.Color(0xaebfd4) },
+      mid: { value: new THREE.Color(0x46525f) },
+      bot: { value: new THREE.Color(0x141a22) }
+    },
+    vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bot; varying vec3 vP; void main(){ float h = normalize(vP).y * 0.5 + 0.5; vec3 c = h > 0.5 ? mix(mid, top, (h - 0.5) * 2.0) : mix(bot, mid, h * 2.0); gl_FragColor = vec4(c, 1.0); }'
+  });
+  envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 24, 16), mat));
+  const key = new THREE.Mesh(new THREE.PlaneGeometry(6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  key.position.set(-4, 5, -3); key.lookAt(0, 0, 0); envScene.add(key);
+  const rim = new THREE.Mesh(new THREE.PlaneGeometry(5, 3), new THREE.MeshBasicMaterial({ color: 0x9fd0ff }));
+  rim.position.set(5, 2, 4); rim.lookAt(0, 0, 0); envScene.add(rim);
+  const pm = new THREE.PMREMGenerator(renderer);
+  const tex = pm.fromScene(envScene, 0.04).texture;
+  pm.dispose();
+  return tex;
+}
+scene.environment = buildEnvironment();
 
 const ambLight = new THREE.AmbientLight(0xffffff, 0.7);
 const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
@@ -983,14 +1030,24 @@ function rebuildWeaponModel(w) {
   }
 
   const mat = new THREE.MeshStandardMaterial({
-    color: (w && w.color) || 0x555b62,
-    roughness: 0.42,
-    metalness: 0.72,
+    color: 0x353b43,
+    roughness: 0.38,
+    metalness: 0.55,
+    envMapIntensity: 1.1,
+  });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: (w && w.color) || 0x94a3b8,
+    roughness: 0.3,
+    metalness: 0.6,
+    emissive: (w && w.color) || 0x94a3b8,
+    emissiveIntensity: 0.35,
+    envMapIntensity: 1.2,
   });
   const dark = new THREE.MeshStandardMaterial({
     color: 0x1e2226,
-    roughness: 0.65,
-    metalness: 0.35,
+    roughness: 0.62,
+    metalness: 0.3,
+    envMapIntensity: 1.0,
   });
 
   const g = new THREE.Group();
@@ -1143,6 +1200,14 @@ function rebuildWeaponModel(w) {
     }
   }
 
+  // Accent trim: sight rail + a lit strip so each weapon still reads its own colour
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.012, len * 0.5), accentMat);
+  trim.position.set(0, 0.068, -len * 0.42);
+  g.add(trim);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.006, len * 0.18), accentMat);
+  stripe.position.set(0, 0.032, -len * 0.15);
+  g.add(stripe);
+
   g.scale.setScalar(1.05);
   g.position.set(0.34, -0.3, -0.62);
   g.rotation.set(0.04, -0.1, 0);
@@ -1199,7 +1264,9 @@ let joyX = 0, joyY = 0;
 function clearArena() {
   while (WORLD.arenaGroup.children.length) WORLD.arenaGroup.remove(WORLD.arenaGroup.children[0]);
   WORLD.colliders = []; WORLD.enemies = []; WORLD.bullets = [];
+  WORLD.solids = [];
   WORLD.particles = []; WORLD.pickups = [];
+  WORLD.tracers = []; WORLD.decals = [];
 }
 
 function createEnemyHealthBar() {
@@ -1385,6 +1452,32 @@ function impactFx(pos, isHead) {
   spawnParticles(pos, isHead ? 0xfbbf24 : fx.color, isHead ? fx.count + 5 : fx.count, fx.speed, isHead ? fx.size * 1.25 : fx.size);
 }
 
+function spawnTracer(from, to, color) {
+  const geo = new THREE.BufferGeometry().setFromPoints([from, to]);
+  const mat = new THREE.LineBasicMaterial({ color: color || 0xfff3c4, transparent: true, opacity: 0.85 });
+  const line = new THREE.Line(geo, mat);
+  WORLD.arenaGroup.add(line);
+  WORLD.tracers = WORLD.tracers || [];
+  WORLD.tracers.push({ line, life: 0.055 });
+}
+
+function spawnDecal(point, normal) {
+  if (!WORLD.decals) WORLD.decals = [];
+  const geo = new THREE.PlaneGeometry(0.34, 0.34);
+  const mat = new THREE.MeshBasicMaterial({ color: 0x0a0f1a, transparent: true, opacity: 0.8, depthWrite: false });
+  const m = new THREE.Mesh(geo, mat);
+  m.position.copy(point).addScaledVector(normal, 0.012);
+  m.lookAt(point.clone().add(normal));
+  WORLD.arenaGroup.add(m);
+  WORLD.decals.push({ mesh: m, life: 11 });
+  if (WORLD.decals.length > 70) {
+    const old = WORLD.decals.shift();
+    WORLD.arenaGroup.remove(old.mesh);
+    old.mesh.geometry.dispose();
+    old.mesh.material.dispose();
+  }
+}
+
 function buildLevel(levelNum) {
   clearArena();
   WORLD.levelIdx = levelNum - 1;
@@ -1407,15 +1500,16 @@ function buildLevel(levelNum) {
   // Floor
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(cfg.arenaSize, cfg.arenaSize),
-    new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.88 })
+    new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.88, envMapIntensity: 0.22 })
   );
+  WORLD.solids.push(floor);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   WORLD.arenaGroup.add(floor);
 
   // Perimeter Walls
   const wallH = 6.5;
-  const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.8 });
+  const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.8, envMapIntensity: 0.2 });
   const walls = [
     { x: 0, z: -half, w: cfg.arenaSize + 1, d: 1 },
     { x: 0, z: half,  w: cfg.arenaSize + 1, d: 1 },
@@ -1427,16 +1521,35 @@ function buildLevel(levelNum) {
     m.position.set(w.x, wallH / 2, w.z);
     m.castShadow = true; m.receiveShadow = true;
     WORLD.arenaGroup.add(m);
+    WORLD.solids.push(m);
+  }
+
+  // Accent rim lighting + emissive trim so arenas are not flat grey
+  if (WORLD.rimLights) for (const l of WORLD.rimLights) scene.remove(l);
+  WORLD.rimLights = [];
+  const accentHex = parseInt(th.accent.replace('#', '0x'), 16);
+  for (const pos of [[-half * 0.72, 3.4, -half * 0.72], [half * 0.72, 3.4, half * 0.72]]) {
+    const pl = new THREE.PointLight(accentHex, 1.5, half * 1.6, 2);
+    pl.position.set(pos[0], pos[1], pos[2]);
+    scene.add(pl);
+    WORLD.rimLights.push(pl);
+  }
+  const trimMat = new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 1.35, roughness: 0.4 });
+  for (const w of walls) {
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(w.w * 0.98, 0.14, Math.max(0.14, w.d * 0.5)), trimMat);
+    trim.position.set(w.x, wallH - 0.5, w.z);
+    WORLD.arenaGroup.add(trim);
   }
 
   // Cover Obstacles - layout driven so arenas read differently level to level
-  const obsMat = new THREE.MeshStandardMaterial({ map: makeGridTexture(th.wallB, th.wallA, th.accent), roughness: 0.72 });
-  const crateMat = new THREE.MeshStandardMaterial({ map: makeGridTexture(th.accent, th.wallB, null), roughness: 0.55, metalness: 0.15 });
+  const obsMat = new THREE.MeshStandardMaterial({ map: makeGridTexture(th.wallB, th.wallA, th.accent), roughness: 0.72, envMapIntensity: 0.2 });
+  const crateMat = new THREE.MeshStandardMaterial({ map: makeGridTexture(th.accent, th.wallB, null), roughness: 0.55, metalness: 0.15, envMapIntensity: 0.3 });
   function addObstacle(ox, oz, w, h, d, mat) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat || obsMat);
     mesh.position.set(ox, h / 2, oz);
     mesh.castShadow = true; mesh.receiveShadow = true;
     WORLD.arenaGroup.add(mesh);
+    WORLD.solids.push(mesh);
     WORLD.colliders.push({ x: ox, z: oz, hw: w / 2 + 0.55, hd: d / 2 + 0.55, h });
   }
   const layout = cfg.layout || 'open';
@@ -1608,6 +1721,15 @@ function showBanner(text) {
    7. COMBAT (Hitscan, Rocket Projectiles, Damage, Reload)
    ========================================================================= */
 const raycaster = new THREE.Raycaster();
+const _muzzleV = new THREE.Vector3();
+function muzzlePoint() {
+  _muzzleV.set(0.18, -0.12, -0.55).applyQuaternion(camera.quaternion).add(camera.position);
+  return _muzzleV.clone();
+}
+function worldNormal(hit) {
+  if (!hit.face) return new THREE.Vector3(0, 1, 0);
+  return hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
+}
 
 function startReload() {
   const wp = getWeapon();
@@ -1653,6 +1775,17 @@ function fireWeapon() {
         const isHead = hit.object.userData.part === 'head';
         if (enemy && enemy.hp > 0) {
           damageEnemy(enemy, isHead ? wp.damage * 2.2 : wp.damage, isHead, hit.point);
+          if (wp.id !== 'shotgun' || p === 0) spawnTracer(muzzlePoint(), hit.point, wp.color);
+        }
+      } else if (WORLD.solids && WORLD.solids.length) {
+        const wh = raycaster.intersectObjects(WORLD.solids, false);
+        if (wh.length) {
+          const p = wh[0].point;
+          const soft = p.y < 0.25;
+          spawnParticles(p, soft ? 0xa8b3c1 : 0xe2e8f0, soft ? 3 : 5, soft ? 3 : 5, 0.05);
+          spawnDecal(p, worldNormal(wh[0]));
+          if (wp.id !== 'shotgun' || p === 0) spawnTracer(muzzlePoint(), p, wp.color);
+          sfxWallHit(soft);
         }
       }
     }
@@ -1664,6 +1797,7 @@ function fireWeapon() {
 function damageEnemy(enemy, amount, isHead, hitPoint) {
   if (enemy.hp <= 0) return;
   enemy.hp -= amount;
+  enemy.flinch = 0.16;
   sfxHit(isHead);
   WORLD.hitmarkerTimer = 0.14;
   const hm = document.getElementById('hitmarker');
@@ -1813,6 +1947,13 @@ function loop(now) {
   const bobY = (moveLen > 0.1 && WORLD.grounded) ? Math.abs(Math.sin(WORLD.bobTime * 1.15)) * 0.055 * (sprint > 1 ? 1.5 : 1) : 0;
   camera.position.y += bobY;
   const baseFov = S().fov;
+  // Footsteps tied to actual movement speed
+  if (moveLen > 0.15 && WORLD.grounded) {
+    WORLD.stepTimer = (WORLD.stepTimer || 0) - dt * (sprint > 1 ? 1.55 : 1);
+    if (WORLD.stepTimer <= 0) { WORLD.stepTimer = 0.42; sfxFootstep(sprint > 1); }
+  } else {
+    WORLD.stepTimer = 0.18;
+  }
   const targetFov = aiming ? baseFov * 0.76 : (sprint > 1 && moveLen > 0.1) ? baseFov * 1.12 : baseFov;
   if (Math.abs(camera.fov - targetFov) > 0.15) {
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 7);
@@ -1926,6 +2067,16 @@ function loop(now) {
     ep.z += mz * spd * dt;
     resolveMovement(ep, 0.7, half);
 
+    if (e.flinch > 0) {
+      e.flinch = Math.max(0, e.flinch - dt);
+      const f = e.flinch / 0.16;
+      e.body.rotation.x = -0.32 * f;
+      ep.x -= (dx / dist) * 0.5 * f * dt * 6;
+      ep.z -= (dz / dist) * 0.5 * f * dt * 6;
+      if (e.hpFill) e.hpFill.material.opacity = 1;
+    } else if (e.body.rotation.x !== 0) {
+      e.body.rotation.x = 0;
+    }
     e.walkPhase += dt * (e.speed * 1.15 + 1.5);
     const swing = Math.sin(e.walkPhase) * (e.type === 'runner' ? 0.75 : 0.5);
     for (const pv of e.parts) {
@@ -1998,6 +2149,30 @@ function loop(now) {
     if (p.life <= 0) {
       WORLD.arenaGroup.remove(p.mesh);
       WORLD.particles.splice(i, 1);
+    }
+  }
+
+  // Bullet tracers
+  if (WORLD.tracers) for (let i = WORLD.tracers.length - 1; i >= 0; i--) {
+    const tr = WORLD.tracers[i];
+    tr.life -= dt;
+    tr.line.material.opacity = Math.max(0, tr.life / 0.055) * 0.85;
+    if (tr.life <= 0) {
+      WORLD.arenaGroup.remove(tr.line);
+      tr.line.geometry.dispose(); tr.line.material.dispose();
+      WORLD.tracers.splice(i, 1);
+    }
+  }
+
+  // Bullet decals
+  if (WORLD.decals) for (let i = WORLD.decals.length - 1; i >= 0; i--) {
+    const dc = WORLD.decals[i];
+    dc.life -= dt;
+    if (dc.life < 2) dc.mesh.material.opacity = Math.max(0, dc.life / 2) * 0.8;
+    if (dc.life <= 0) {
+      WORLD.arenaGroup.remove(dc.mesh);
+      dc.mesh.geometry.dispose(); dc.mesh.material.dispose();
+      WORLD.decals.splice(i, 1);
     }
   }
 
