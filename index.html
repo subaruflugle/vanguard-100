@@ -306,8 +306,8 @@
       </div>
     </div>
     <div class="shop-tabs">
-      <button class="btn-sm btn-primary" id="tab-weapons">Weapons (5)</button>
-      <button class="btn-sm" id="tab-chars">Characters (4)</button>
+      <button class="btn-sm btn-primary" id="tab-weapons">Weapons</button>
+      <button class="btn-sm" id="tab-chars">Characters</button>
     </div>
     <div class="shop-grid" id="shop-grid"></div>
   </div>
@@ -395,14 +395,18 @@ const WEAPONS = [
   { id: 'smg',     name: 'SMG',             price: 250,  damage: 16, fireRate: 0.085,spread: 0.032, mag: 32, reload: 1.35, pellets: 1, mode: 'hitscan',    auto: true,  color: 0x38bdf8, recoil: 0.025,img: 'assets/weapons/smg.png' },
   { id: 'shotgun', name: 'Shotgun',         price: 500,  damage: 15, fireRate: 0.72, spread: 0.085, mag: 6,  reload: 1.6,  pellets: 7, mode: 'hitscan',    auto: false, color: 0xf97316, recoil: 0.11, img: 'assets/weapons/shotgun.png' },
   { id: 'rifle',   name: 'Assault Rifle',   price: 900,  damage: 34, fireRate: 0.125,spread: 0.018, mag: 28, reload: 1.5,  pellets: 1, mode: 'hitscan',    auto: true,  color: 0x22c55e, recoil: 0.045,img: 'assets/weapons/rifle.png' },
-  { id: 'rocket',  name: 'Rocket Launcher', price: 1600, damage: 130,fireRate: 1.15, spread: 0.008, mag: 4,  reload: 2.1,  pellets: 1, mode: 'projectile', auto: false, color: 0xef4444, recoil: 0.14, splash: 6.5, speed: 34, img: 'assets/weapons/rocket.png' }
+  { id: 'rocket',  name: 'Rocket Launcher', price: 1600, damage: 130,fireRate: 1.15, spread: 0.008, mag: 4,  reload: 2.1,  pellets: 1, mode: 'projectile', auto: false, color: 0xef4444, recoil: 0.14, splash: 6.5, speed: 34, img: 'assets/weapons/rocket.png' },
+  { id: 'sniper',   name: 'Sniper Rifle',    price: 2200, damage: 115,fireRate: 0.95, spread: 0.0015,mag: 5,  reload: 2.3,  pellets: 1, mode: 'hitscan', auto: false, color: 0x22d3ee, recoil: 0.19, img: 'assets/weapons/sniper.png' },
+  { id: 'minigun',  name: 'Minigun',         price: 2600, damage: 11, fireRate: 0.045,spread: 0.055, mag: 150,reload: 3.4,  pellets: 1, mode: 'hitscan', auto: true,  color: 0xfacc15, recoil: 0.02, img: 'assets/weapons/minigun.png' }
 ];
 
 const CHARACTERS = [
   { id: 'recruit', name: 'Recruit', price: 0,    health: 100, speed: 9.0,  color: '#64748b', img: 'assets/characters/recruit.png' },
   { id: 'scout',   name: 'Scout',   price: 350,  health: 85,  speed: 12.2, color: '#38bdf8', img: 'assets/characters/scout.png' },
   { id: 'tank',    name: 'Tank',    price: 750,  health: 175, speed: 7.6,  color: '#f59e0b', img: 'assets/characters/tank.png' },
-  { id: 'sniper',  name: 'Sniper',  price: 1100, health: 110, speed: 10.6, color: '#a855f7', img: 'assets/characters/sniper.png' }
+  { id: 'sniper',  name: 'Sniper',  price: 1100, health: 110, speed: 10.6, color: '#a855f7', img: 'assets/characters/sniper.png' },
+  { id: 'juggernaut', name: 'Juggernaut', price: 1800, health: 200, speed: 6.9, color: '#f43f5e', img: 'assets/characters/juggernaut.png' },
+  { id: 'ghost',      name: 'Ghost',      price: 1500, health: 90,  speed: 13.6, color: '#a3e635', img: 'assets/characters/ghost.png' }
 ];
 
 const THEMES = [
@@ -812,7 +816,9 @@ function makeWeaponSVG(id) {
     smg:     `<rect x="20" y="28" width="76" height="15" rx="2" fill="${color}"/><rect x="52" y="43" width="10" height="22" fill="#334155"/><rect x="32" y="43" width="10" height="18" fill="#475569"/>`,
     shotgun: `<rect x="14" y="28" width="90" height="11" rx="2" fill="${color}"/><rect x="44" y="39" width="26" height="9" rx="2" fill="#7c2d12"/><rect x="18" y="36" width="16" height="18" rx="2" fill="#475569"/>`,
     rifle:   `<rect x="14" y="29" width="92" height="12" rx="2" fill="${color}"/><rect x="56" y="41" width="10" height="22" rx="2" fill="#334155"/><rect x="20" y="39" width="18" height="14" rx="2" fill="#475569"/>`,
-    rocket:  `<rect x="12" y="22" width="94" height="22" rx="4" fill="${color}"/><rect x="96" y="26" width="14" height="14" rx="2" fill="#fbbf24"/><rect x="48" y="44" width="12" height="18" fill="#334155"/>`
+    rocket:  `<rect x="12" y="22" width="94" height="22" rx="4" fill="${color}"/><rect x="96" y="26" width="14" height="14" rx="2" fill="#fbbf24"/><rect x="48" y="44" width="12" height="18" fill="#334155"/>`,
+    sniper:  `<rect x="10" y="30" width="100" height="7" rx="2" fill="${color}"/><rect x="30" y="22" width="30" height="9" rx="2" fill="#334155"/><rect x="52" y="37" width="10" height="20" fill="#334155"/><rect x="14" y="37" width="10" height="14" fill="#475569"/>`,
+    minigun: `<rect x="30" y="24" width="60" height="24" rx="6" fill="${color}"/><rect x="14" y="28" width="20" height="4" fill="#334155"/><rect x="14" y="36" width="20" height="4" fill="#334155"/><rect x="14" y="44" width="20" height="4" fill="#334155"/><circle cx="74" cy="50" r="10" fill="#475569"/>`
   };
   return `<svg viewBox="0 0 120 72" width="110" height="66" xmlns="http://www.w3.org/2000/svg">${shapes[id]||shapes.pistol}</svg>`;
 }
@@ -864,6 +870,9 @@ const muzzleFlash = new THREE.Mesh(
 );
 muzzleFlash.visible = false;
 weaponGroup.add(muzzleFlash);
+const muzzleLight = new THREE.PointLight(0xffb347, 0, 9, 2);
+muzzleLight.position.set(0.3, -0.2, -0.9);
+camera.add(muzzleLight);
 
 function rebuildWeaponModel(w) {
   while (weaponGroup.children.length > 1) weaponGroup.remove(weaponGroup.children[1]);
@@ -902,6 +911,25 @@ function rebuildWeaponModel(w) {
     cone.rotation.x = -Math.PI / 2; cone.position.set(0, 0, -len * 0.62); g.add(cone);
     const sight = new THREE.Mesh(new THREE.BoxGeometry(rad * 0.6, rad * 2.0, rad * 0.6), dark);
     sight.position.set(0, rad * 2.4, -len * 0.1); g.add(sight);
+  }
+  if (id === 'sniper') {
+    const longBarrel = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.5, rad * 0.5, len * 1.25, 10), dark);
+    longBarrel.rotation.x = Math.PI / 2; longBarrel.position.set(0, rad * 0.3, -len * 0.95); g.add(longBarrel);
+    const scope = new THREE.Mesh(new THREE.CylinderGeometry(rad * 1.0, rad * 1.0, len * 0.5, 12), dark);
+    scope.rotation.x = Math.PI / 2; scope.position.set(0, rad * 2.4, -len * 0.12); g.add(scope);
+    const stock = new THREE.Mesh(new THREE.BoxGeometry(rad * 1.8, rad * 2.4, len * 0.5), mat);
+    stock.position.set(0, -rad * 0.4, len * 0.85); g.add(stock);
+  }
+  if (id === 'minigun') {
+    for (let b = 0; b < 5; b++) {
+      const a = (b / 5) * Math.PI * 2;
+      const bbl = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.32, rad * 0.32, len * 1.1, 8), dark);
+      bbl.rotation.x = Math.PI / 2;
+      bbl.position.set(Math.cos(a) * rad * 1.5, rad * 0.2 + Math.sin(a) * rad * 1.5, -len * 0.75);
+      g.add(bbl);
+    }
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(rad * 3.0, rad * 3.0, rad * 2.4, 14), mat);
+    drum.rotation.x = Math.PI / 2; drum.position.set(0, -rad * 0.4, len * 0.35); g.add(drum);
   }
   if (id === 'pistol') {
     const slide = new THREE.Mesh(new THREE.BoxGeometry(rad * 2.4, rad * 1.0, len * 0.9), dark);
@@ -992,57 +1020,151 @@ function getEnemyType(level, index, boss = false) {
   return index % 2 === 0 ? 'heavy' : index % 3 === 0 ? 'runner' : 'grunt';
 }
 
-function buildEnemyModel(type, scale, boss) {
-  const base = {
-    grunt:  { body: 0x64748b, trim: 0x94a3b8, eye: 0xef4444 },
-    runner: { body: 0x0ea5e9, trim: 0x7dd3fc, eye: 0xfbbf24 },
-    heavy:  { body: 0x7f1d1d, trim: 0xf97316, eye: 0xfbbf24 }
-  }[type] || { body: 0x64748b, trim: 0x94a3b8, eye: 0xef4444 };
-  const c = boss ? { body: 0x7f1d1d, trim: 0xfbbf24, eye: 0xffedd5 } : base;
+function buildEnemyModel(type = 'grunt', scale = 1, boss = false) {
+  const presets = {
+    grunt:  { w: 0.72, h: 1.56, d: 0.44, armor: 0x384b5c, trim: 0x8da8c2, visor: 0xff3b30, gun: 0x22262c, legScale: 1.00, armScale: 1.00, gunScale: 1.00 },
+    runner: { w: 0.58, h: 1.52, d: 0.36, armor: 0x286e5c, trim: 0x6ce8c3, visor: 0xffe600, gun: 0x1a2126, legScale: 1.14, armScale: 0.92, gunScale: 0.85 },
+    heavy:  { w: 1.04, h: 1.80, d: 0.64, armor: 0x6e2b2b, trim: 0xd96b38, visor: 0xff7b00, gun: 0x262127, legScale: 0.94, armScale: 1.18, gunScale: 1.28 }
+  };
+  const cfg = presets[type] || presets.grunt;
+  const s = Math.max(0.1, scale) * (boss ? 1.35 : 1.0);
+
   const group = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: c.body, roughness: 0.55, metalness: 0.35, emissive: c.body, emissiveIntensity: 0.22 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: c.trim, roughness: 0.4, metalness: 0.5, emissive: c.trim, emissiveIntensity: 0.3 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
+  const root = new THREE.Group();
+  root.scale.setScalar(s);
+  group.add(root);
 
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.72 * scale, 0.95 * scale, 0.42 * scale), bodyMat);
-  torso.position.y = 1.15 * scale; torso.castShadow = true; torso.userData.part = 'body';
-  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.8 * scale, 0.34 * scale, 0.46 * scale), trimMat);
-  chest.position.y = 1.42 * scale; chest.castShadow = true; chest.userData.part = 'body';
-  const hips = new THREE.Mesh(new THREE.BoxGeometry(0.6 * scale, 0.26 * scale, 0.4 * scale), darkMat);
-  hips.position.y = 0.68 * scale; hips.castShadow = true; hips.userData.part = 'body';
+  const armorColor = boss ? 0xd4a017 : cfg.armor;
+  const trimColor  = boss ? 0xfff099 : cfg.trim;
+  const matArmor = new THREE.MeshStandardMaterial({ color: armorColor, flatShading: true, roughness: 0.45, metalness: 0.50 });
+  const matTrim  = new THREE.MeshStandardMaterial({ color: trimColor,  flatShading: true, roughness: 0.32, metalness: 0.70 });
+  const matDark  = new THREE.MeshStandardMaterial({ color: 0x191d23, flatShading: true, roughness: 0.72, metalness: 0.25 });
+  const matVisor = new THREE.MeshStandardMaterial({ color: cfg.visor,  emissive: cfg.visor, emissiveIntensity: 0.95, flatShading: true, roughness: 0.20 });
+  const matGun   = new THREE.MeshStandardMaterial({ color: cfg.gun,    flatShading: true, roughness: 0.42, metalness: 0.68 });
 
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.4 * scale, 0.4 * scale, 0.4 * scale), bodyMat);
-  head.position.y = 1.82 * scale; head.castShadow = true; head.userData.part = 'head';
-  const visor = new THREE.Mesh(
-    new THREE.BoxGeometry(0.34 * scale, 0.09 * scale, 0.05 * scale),
-    new THREE.MeshStandardMaterial({ color: c.eye, emissive: c.eye, emissiveIntensity: 1.4 })
-  );
-  visor.position.set(0, 0.02 * scale, -0.21 * scale);
-  head.add(visor);
+  const addBox = (parent, w, h, d, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  };
+  const addCyl = (parent, rt, rb, h, segs, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, segs), mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  };
+  const addCone = (parent, r, h, segs, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, segs), mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  };
 
+  const hipY = cfg.h * 0.45;
+  const torsoH = cfg.h * 0.37;
+  const body = new THREE.Group();
+  body.position.set(0, hipY, 0);
+  root.add(body);
+
+  // Pelvis, belt & pouches
+  addBox(body, cfg.w * 0.78, torsoH * 0.20, cfg.d * 0.84, matDark, 0, torsoH * 0.10, 0);
+  addBox(body, cfg.w * 0.94, torsoH * 0.18, cfg.d * 0.98, matTrim, 0, torsoH * 0.20, 0);
+  addBox(body, cfg.w * 0.18, torsoH * 0.20, cfg.d * 0.18, matArmor,  cfg.w * 0.36, torsoH * 0.16, cfg.d * 0.48);
+  addBox(body, cfg.w * 0.18, torsoH * 0.20, cfg.d * 0.18, matArmor, -cfg.w * 0.36, torsoH * 0.16, cfg.d * 0.48);
+  addBox(body, cfg.w * 0.20, torsoH * 0.22, cfg.d * 0.22, matTrim,  0, torsoH * 0.20, cfg.d * 0.50);
+
+  // Chest plate & core
+  addBox(body, cfg.w * 1.00, torsoH * 0.64, cfg.d, matArmor, 0, torsoH * 0.58, 0.02);
+  addBox(body, cfg.w * 0.66, torsoH * 0.40, cfg.d * 0.22, matTrim, 0, torsoH * 0.65, cfg.d * 0.48, -0.14, 0, 0);
+  addCone(body, cfg.w * 0.11, torsoH * 0.26, 6, matVisor, 0, torsoH * 0.65, cfg.d * 0.58, Math.PI / 2, 0, 0);
+
+  // Backpack & twin thrusters/canisters
+  const bpD = cfg.d * (type === 'heavy' ? 0.60 : 0.42);
+  const bpZ = -(cfg.d * 0.5 + bpD * 0.45);
+  addBox(body, cfg.w * 0.72, torsoH * 0.70, bpD, matDark, 0, torsoH * 0.58, bpZ);
+  addBox(body, cfg.w * 0.58, torsoH * 0.16, bpD * 0.25, matTrim, 0, torsoH * 0.84, bpZ - bpD * 0.46);
+  addCyl(body, cfg.w * 0.14, cfg.w * 0.15, torsoH * 0.62, 6, matTrim, -cfg.w * 0.22, torsoH * 0.58, bpZ - bpD * 0.36);
+  addCyl(body, cfg.w * 0.14, cfg.w * 0.15, torsoH * 0.62, 6, matTrim,  cfg.w * 0.22, torsoH * 0.58, bpZ - bpD * 0.36);
+  addCone(body, cfg.w * 0.13, torsoH * 0.22, 6, matVisor, -cfg.w * 0.22, torsoH * 0.22, bpZ - bpD * 0.36, Math.PI, 0, 0);
+  addCone(body, cfg.w * 0.13, torsoH * 0.22, 6, matVisor,  cfg.w * 0.22, torsoH * 0.22, bpZ - bpD * 0.36, Math.PI, 0, 0);
+  if (boss) addCone(body, cfg.w * 0.16, torsoH * 0.52, 6, matTrim, 0, torsoH * 1.18, bpZ);
+
+  // Helmet with glowing visor
+  const head = new THREE.Group();
+  head.position.set(0, torsoH + 0.05, 0.03);
+  body.add(head);
+
+  const hs = cfg.w * 0.54;
+  addBox(head, hs, hs * 0.92, hs * 1.02, matDark, 0, hs * 0.46, 0);
+  addCyl(head, hs * 0.56, hs * 0.68, hs * 0.56, 6, matArmor, 0, hs * 0.72, -0.02);
+  addBox(head, hs * 1.08, hs * 0.22, hs * 1.14, matTrim, 0, hs * 0.96, 0);
+  addCone(head, hs * 0.15, hs * 0.58, 4, matTrim, 0, hs * 1.25, -0.04, -0.22, 0, 0);
+  addBox(head, hs * 0.92, hs * 0.23, 0.08, matVisor, 0, hs * 0.56, hs * 0.52);
+
+  // Arms & shoulder pads
   const parts = [];
-  function limb(w, h, d, mat, px, py, kind, side) {
-    const pivot = new THREE.Group();
-    pivot.position.set(px, py, 0);
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-    mesh.position.y = -h / 2; mesh.castShadow = true;
-    pivot.add(mesh);
-    pivot.userData.limb = kind; pivot.userData.side = side;
-    group.add(pivot); parts.push(pivot);
-    return pivot;
+  const shoulderY = torsoH * 0.86;
+  const armLen = cfg.h * 0.34 * cfg.armScale;
+  const armThick = cfg.w * 0.22 * (type === 'heavy' ? 1.14 : 1.0);
+
+  for (const side of [-1, 1]) {
+    const armPivot = new THREE.Group();
+    armPivot.position.set(side * (cfg.w * 0.5 + armThick * 0.45), shoulderY, 0);
+    armPivot.userData = { limb: 'arm', side };
+    body.add(armPivot);
+    parts.push(armPivot);
+
+    addBox(armPivot, armThick * 1.48, armThick * 1.18, armThick * 1.48, matArmor, side * armThick * 0.18, -armThick * 0.12, 0, 0, 0, -side * 0.22);
+    addBox(armPivot, armThick * 1.54, armThick * 0.22, armThick * 1.54, matTrim,  side * armThick * 0.20, -armThick * 0.42, 0, 0, 0, -side * 0.22);
+    addCone(armPivot, armThick * 0.66, armThick * 0.88, 6, matTrim, side * armThick * 0.82, -armThick * 0.04, 0, 0, 0, -side * (Math.PI / 2 - 0.22));
+    addBox(armPivot, armThick * 0.86, armLen * 0.46, armThick * 0.90, matDark, 0, -armLen * 0.34, 0.04);
+    addBox(armPivot, armThick * 1.08, armLen * 0.44, armThick * 1.12, matArmor, 0, -armLen * 0.70, 0.12, -0.32, 0, 0);
+    addBox(armPivot, armThick * 0.86, armThick * 0.84, armThick * 0.90, matDark, 0, -armLen * 0.94, 0.24);
   }
-  limb(0.22 * scale, 0.7 * scale, 0.26 * scale, darkMat, 0.18 * scale, 0.7 * scale, 'leg', 1);
-  limb(0.22 * scale, 0.7 * scale, 0.26 * scale, darkMat, -0.18 * scale, 0.7 * scale, 'leg', -1);
-  limb(0.17 * scale, 0.6 * scale, 0.2 * scale, bodyMat, 0.46 * scale, 1.52 * scale, 'arm', 1);
-  limb(0.17 * scale, 0.6 * scale, 0.2 * scale, bodyMat, -0.46 * scale, 1.52 * scale, 'arm', -1);
 
-  const gun = new THREE.Mesh(new THREE.BoxGeometry(0.12 * scale, 0.13 * scale, 0.55 * scale), darkMat);
-  gun.position.set(0.3 * scale, 1.06 * scale, -0.32 * scale);
-  gun.castShadow = true;
-  group.add(gun);
+  // Rifle held in front hands
+  const rifle = new THREE.Group();
+  rifle.position.set(cfg.w * 0.52, shoulderY - armLen * 0.82, 0.34);
+  rifle.rotation.set(-0.16, 0.08, 0);
+  body.add(rifle);
 
-  group.add(torso, chest, hips, head);
-  return { group, body: torso, head, parts };
+  const gl = cfg.gunScale;
+  addBox(rifle, 0.12 * gl, 0.15 * gl, 0.64 * gl, matGun, 0, 0, 0.12 * gl);
+  addBox(rifle, 0.09 * gl, 0.22 * gl, 0.12 * gl, matTrim, 0, -0.14 * gl, 0.06 * gl, 0.24, 0, 0);
+  addBox(rifle, 0.10 * gl, 0.07 * gl, 0.20 * gl, matVisor, 0, 0.11 * gl, 0.04 * gl);
+  addCone(rifle, 0.045 * gl, 0.14 * gl, 6, matTrim, 0, 0.02 * gl, 0.54 * gl, Math.PI / 2, 0, 0);
+  addCyl(rifle, 0.030 * gl, 0.036 * gl, 0.32 * gl, 6, matDark, 0, 0.02 * gl, 0.44 * gl, Math.PI / 2, 0, 0);
+
+  // Armoured thighs, knee guards & boots
+  const legLen = hipY * cfg.legScale;
+  const legThick = cfg.w * 0.31;
+
+  for (const side of [-1, 1]) {
+    const legPivot = new THREE.Group();
+    legPivot.position.set(side * (cfg.w * 0.26), hipY, 0);
+    legPivot.userData = { limb: 'leg', side };
+    root.add(legPivot);
+    parts.push(legPivot);
+
+    addBox(legPivot, legThick * 1.06, legLen * 0.50, legThick * 1.16, matArmor, 0, -legLen * 0.25, 0);
+    addBox(legPivot, legThick * 1.14, legLen * 0.16, legThick * 1.26, matTrim,  0, -legLen * 0.50, 0.06);
+    addBox(legPivot, legThick * 0.90, legLen * 0.42, legThick * 1.00, matDark,  0, -legLen * 0.72, -0.02);
+    addBox(legPivot, legThick * 1.08, legLen * 0.24, legThick * 1.54, matArmor, 0, -legLen * 0.88, 0.14);
+    addBox(legPivot, legThick * 1.14, legLen * 0.08, legThick * 1.62, matTrim,  0, -legLen * 0.96, 0.14);
+    addCone(legPivot, legThick * 0.54, legThick * 0.95, 6, matTrim, 0, -legLen * 0.90, 0.46, Math.PI / 2, 0, 0);
+  }
+
+  return { group, body, head, parts };
 }
 
 /* --- Per-weapon impact effects --- */
@@ -1051,7 +1173,9 @@ const WEAPON_FX = {
   smg:     { color: 0x7dd3fc, count: 5,  size: 0.07, speed: 9 },
   shotgun: { color: 0xfb923c, count: 16, size: 0.12, speed: 11 },
   rifle:   { color: 0xa3e635, count: 9,  size: 0.08, speed: 9 },
-  rocket:  { color: 0xf97316, count: 22, size: 0.14, speed: 14 }
+  rocket:  { color: 0xf97316, count: 22, size: 0.14, speed: 14 },
+  sniper:  { color: 0x67e8f9, count: 12, size: 0.10, speed: 13 },
+  minigun: { color: 0xfde047, count: 4,  size: 0.06, speed: 10 }
 };
 function impactFx(pos, isHead) {
   const wp = getWeapon();
@@ -1170,8 +1294,13 @@ function buildLevel(levelNum) {
       fireTimer: 0.8 + Math.random() * cfg.fireInterval,
       strafeDir: Math.random() > 0.5 ? 1 : -1
     };
-    body.userData.enemy = enemy;
-    head.userData.enemy = enemy;
+    group.traverse(o => {
+      if (!o.isMesh) return;
+      o.userData.enemy = enemy;
+      let n = o, isHead = false;
+      while (n && n !== group) { if (n === head) { isHead = true; break; } n = n.parent; }
+      o.userData.part = isHead ? 'head' : 'body';
+    });
     WORLD.enemies.push(enemy);
   }
   updateHUD();
@@ -1233,6 +1362,7 @@ function fireWeapon() {
   WORLD.fireCooldown = wp.fireRate;
   WORLD.flashTimer = 0.055;
   WORLD.recoilKick = wp.recoil;
+  WORLD.shake = Math.min(1.2, (WORLD.shake || 0) + wp.recoil * 3.2 + 0.06);
   sfxShoot(wp.id);
 
   if (wp.mode === 'projectile') {
@@ -1350,21 +1480,37 @@ function loop(now) {
   WORLD.vy -= 22 * dt;
   camera.position.y += WORLD.vy * dt;
   if (camera.position.y <= 1.7) { camera.position.y = 1.7; WORLD.vy = 0; WORLD.grounded = true; }
+  const bobY = (moveLen > 0.1 && WORLD.grounded) ? Math.abs(Math.sin(WORLD.bobTime * 1.15)) * 0.055 * (sprint > 1 ? 1.5 : 1) : 0;
+  camera.position.y += bobY;
+  const targetFov = (sprint > 1 && moveLen > 0.1) ? 83 : 74;
+  if (Math.abs(camera.fov - targetFov) > 0.15) {
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 7);
+    camera.updateProjectionMatrix();
+  }
 
   // Camera Rotation & Weapon Bob
   camera.rotation.y = WORLD.yaw;
   camera.rotation.x = WORLD.pitch;
+  if (WORLD.shake > 0) {
+    WORLD.shake = Math.max(0, WORLD.shake - dt * 2.6);
+    camera.rotation.z = (Math.random() - 0.5) * WORLD.shake * 0.05;
+    camera.rotation.x += (Math.random() - 0.5) * WORLD.shake * 0.014;
+  } else {
+    camera.rotation.z = 0;
+  }
   if (moveLen > 0.1 && WORLD.grounded) WORLD.bobTime += dt * (sprint > 1 ? 13 : 9);
   WORLD.recoilKick = Math.max(0, WORLD.recoilKick - dt * 0.45);
   weaponGroup.position.set(
-    Math.sin(WORLD.bobTime) * 0.015,
-    Math.abs(Math.cos(WORLD.bobTime)) * 0.015 - WORLD.recoilKick * 0.15,
-    WORLD.recoilKick * 0.4
+    Math.sin(WORLD.bobTime) * (moveLen > 0.1 ? 0.028 : 0.012),
+    Math.abs(Math.cos(WORLD.bobTime)) * 0.018 - WORLD.recoilKick * 0.18,
+    WORLD.recoilKick * 0.45
   );
+  weaponGroup.rotation.z = Math.sin(WORLD.bobTime * 0.5) * 0.02 * (moveLen > 0.1 ? 1 : 0.35);
 
   // Timers
   if (WORLD.fireCooldown > 0) WORLD.fireCooldown -= dt;
   if (WORLD.flashTimer > 0) { WORLD.flashTimer -= dt; muzzleFlash.visible = WORLD.flashTimer > 0; }
+  muzzleLight.intensity = WORLD.flashTimer > 0 ? 3.2 : 0;
   if (WORLD.hitmarkerTimer > 0) {
     WORLD.hitmarkerTimer -= dt;
     if (WORLD.hitmarkerTimer <= 0) document.getElementById('hitmarker').style.opacity = '0';
@@ -1456,6 +1602,7 @@ function loop(now) {
       }
       if (hit) {
         sfxExplosion();
+        WORLD.shake = Math.min(1.4, (WORLD.shake || 0) + 0.9);
         spawnParticles(b.mesh.position, 0xf97316, 18, 12);
         for (const e of [...WORLD.enemies]) {
           const d = e.group.position.distanceTo(b.mesh.position);
@@ -1614,6 +1761,8 @@ function renderLevels() {
 
 let shopTab = 'weapons';
 function renderShop() {
+  document.getElementById('tab-weapons').textContent = `Weapons (${WEAPONS.length})`;
+  document.getElementById('tab-chars').textContent = `Characters (${CHARACTERS.length})`;
   document.getElementById('tab-weapons').classList.toggle('btn-primary', shopTab === 'weapons');
   document.getElementById('tab-chars').classList.toggle('btn-primary', shopTab === 'chars');
   const grid = document.getElementById('shop-grid');
