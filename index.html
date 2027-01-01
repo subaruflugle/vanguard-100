@@ -1637,6 +1637,72 @@ function buildLevel(levelNum) {
     }
   }
 
+  // Set dressing: barrels, crates and lamp posts so arenas are not bare boxes.
+  // Barrels and crates are solid; lamps are decoration with an emissive head.
+  const barrelMat = new THREE.MeshStandardMaterial({ color: 0x7f4a2a, roughness: 0.55, metalness: 0.55, envMapIntensity: 0.35 });
+  const barrelBand = new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.5, metalness: 0.7, envMapIntensity: 0.4 });
+  const propCrateMat = new THREE.MeshStandardMaterial({ map: makeGridTexture(th.wallA, th.wallB, null), roughness: 0.8, envMapIntensity: 0.2 });
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.6, metalness: 0.6, envMapIntensity: 0.4 });
+  const lampGlow = new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 1.8, roughness: 0.3 });
+  const clearSpot = (x, z, r) => {
+    if (Math.hypot(x, z) < 5.5) return false;
+    for (const c of WORLD.colliders) if (Math.abs(x - c.x) < c.hw + r && Math.abs(z - c.z) < c.hd + r) return false;
+    return true;
+  };
+  const propCount = 14 + Math.floor(cfg.obstacles * 0.8);
+  for (let i = 0; i < propCount; i++) {
+    let px = 0, pz = 0, ok = false;
+    for (let t = 0; t < 12; t++) {
+      px = (Math.random() * 2 - 1) * (half - 3);
+      pz = (Math.random() * 2 - 1) * (half - 3);
+      if (clearSpot(px, pz, 1.2)) { ok = true; break; }
+    }
+    if (!ok) continue;
+    const kind = Math.random();
+    if (kind < 0.45) {
+      const h = 1.15, r = 0.42;
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 14), barrelMat);
+      body.position.y = h / 2; body.castShadow = true; body.receiveShadow = true; g.add(body);
+      for (const by of [0.32, 0.82]) {
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.035, r + 0.035, 0.09, 14), barrelBand);
+        band.position.y = by; g.add(band);
+      }
+      g.position.set(px, 0, pz);
+      g.rotation.y = Math.random() * 6.28;
+      if (Math.random() < 0.25) { g.rotation.z = Math.PI / 2; g.position.y = r; }
+      WORLD.arenaGroup.add(g);
+      WORLD.colliders.push({ x: px, z: pz, hw: r + 0.45, hd: r + 0.45, h });
+      WORLD.solids.push(body);
+    } else if (kind < 0.8) {
+      const s1 = 0.8 + Math.random() * 0.5;
+      const stack = Math.random() < 0.35 ? 2 : 1;
+      for (let k = 0; k < stack; k++) {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(s1, s1, s1), propCrateMat);
+        b.position.set(px + (k ? s1 * 0.15 : 0), s1 / 2 + k * s1, pz);
+        b.rotation.y = Math.random() * 0.6;
+        b.castShadow = true; b.receiveShadow = true;
+        WORLD.arenaGroup.add(b);
+        WORLD.solids.push(b);
+      }
+      WORLD.colliders.push({ x: px, z: pz, hw: s1 / 2 + 0.45, hd: s1 / 2 + 0.45, h: s1 * stack });
+    } else {
+      const postH = 4.2 + Math.random() * 1.4;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, postH, 8), lampMat);
+      post.position.set(px, postH / 2, pz);
+      post.castShadow = true;
+      WORLD.arenaGroup.add(post);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.16, 0.34), lampGlow);
+      head.position.set(px, postH - 0.1, pz);
+      WORLD.arenaGroup.add(head);
+      const lp = new THREE.PointLight(accentHex, 1.1, 13, 2);
+      lp.position.set(px, postH - 0.2, pz);
+      scene.add(lp);
+      WORLD.rimLights.push(lp);
+      WORLD.colliders.push({ x: px, z: pz, hw: 0.5, hd: 0.5, h: postH });
+    }
+  }
+
   // Spawn Player
   const ch = getChar();
   const wp = getWeapon();
