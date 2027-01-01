@@ -96,6 +96,23 @@
 
   /* Shop */
   .shop-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  @media (max-width: 560px) {
+    .hud-box { font-size: 0.62rem !important; padding: 5px 8px !important; letter-spacing: .04em !important; }
+    .hud-top { gap: 5px !important; }
+    .ammo-display { font-size: 1.1rem !important; }
+    .hp-wrap { min-width: 96px !important; }
+    .screen h1 { font-size: 1.9rem !important; }
+    .btn-row { gap: 8px !important; }
+    .btn-row button { padding: 10px 14px !important; font-size: 0.78rem !important; }
+    .career { gap: 10px !important; font-size: 9.5px !important; flex-wrap: wrap; }
+  }
+  #rotate-hint { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 40; display: none;
+    max-width: 88vw; background: rgba(16,22,34,.95); border: 1px solid rgba(245,158,11,.45); border-radius: 12px;
+    padding: 10px 16px; color: #e2e8f0; text-align: center; pointer-events: none; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+  #rotate-hint .rh { font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; font-weight: 800; color: #f59e0b; }
+  #rotate-hint p { font-size: 11px; color: #94a3b8; margin: 4px 0 0; letter-spacing: .03em; }
+  body.portrait-touch #rotate-hint { display: block; animation: hintFade 9s forwards; }
+  @keyframes hintFade { 0%,70% { opacity: 1; } 100% { opacity: 0; } }
   .career { display: flex; gap: 22px; justify-content: center; margin: 0 0 20px; font-size: 11.5px;
     letter-spacing: .1em; text-transform: uppercase; color: #94a3b8; font-weight: 700; }
   .career b { color: #e2e8f0; }
@@ -221,9 +238,10 @@
     color: #fff; font-size: 0.72rem; font-weight: 800;
   }
   .m-btn-fire {
-    width: 86px; height: 86px; background: rgba(239,68,68,0.75); border-color: #fca5a5;
-    font-size: 0.9rem;
+    width: 104px; height: 104px; background: rgba(239,68,68,0.8); border-color: #fca5a5;
+    font-size: 0.95rem; box-shadow: 0 0 24px rgba(239,68,68,0.45);
   }
+  #mobile-controls, #mobile-controls * { touch-action: none; }
   .m-row { display: flex; gap: 10px; }
   .key-badge {
     display: inline-block; padding: 2px 7px; border-radius: 4px;
@@ -252,6 +270,10 @@
 <canvas id="game-canvas"></canvas>
 <div id="damage-flash"></div>
 <div id="vignette"></div>
+<div id="rotate-hint"><div>
+  <div class="rh">Rotate your phone</div>
+  <p>Plays best in landscape. Turn the device sideways for the full field of view.</p>
+</div></div>
 
 <!-- HUD -->
 <div id="hud">
@@ -266,7 +288,7 @@
   <div id="hitmarker"></div>
   <div class="hud-bottom">
     <div class="hud-box hp-wrap">
-      <div style="display:flex;justify-content:space-between;font-size:0.78rem;">
+      <div style="display:flex;justify-content:space-between;gap:8px;font-size:0.78rem;">
         <span id="hud-char">RECRUIT</span>
         <span id="hud-hp-text">100 / 100</span>
       </div>
@@ -1915,6 +1937,35 @@ function navAngle(ep, target, half) {
   return best;
 }
 
+// Touch aim assist: gently pulls the crosshair onto a nearby enemy while firing.
+// Desktop is untouched (mouse aim is precise); on a phone this is what makes it playable.
+function applyAimAssist(dt) {
+  if (!isTouch || !(firing || aiming)) return;
+  if (!WORLD.enemies || !WORLD.enemies.length) return;
+  let best = null, bestDelta = 0.2;
+  for (const e of WORLD.enemies) {
+    if (e.dead) continue;
+    const dx = e.group.position.x - camera.position.x;
+    const dz = e.group.position.z - camera.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.5 || dist > 34) continue;
+    const targetYaw = Math.atan2(-dx, -dz);
+    let d = targetYaw - WORLD.yaw;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    if (Math.abs(d) > bestDelta) continue;
+    if (segmentBlocked(camera.position.x, camera.position.z, e.group.position.x, e.group.position.z, 0.3)) continue;
+    best = { d, e, dist };
+    bestDelta = Math.abs(d);
+  }
+  if (!best) return;
+  const k = Math.min(1, dt * 7);
+  WORLD.yaw += best.d * k;
+  const dy = (best.e.group.position.y + 1.25 * best.e.scale) - camera.position.y;
+  const targetPitch = Math.atan2(dy, best.dist);
+  WORLD.pitch += (targetPitch - WORLD.pitch) * Math.min(1, dt * 5);
+}
+
 /* =========================================================================
    8. MAIN LOOP (Delta-Time)
    ========================================================================= */
@@ -1975,6 +2026,8 @@ function loop(now) {
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 7);
     camera.updateProjectionMatrix();
   }
+
+  applyAimAssist(dt);
 
   // Camera Rotation & Weapon Bob
   camera.rotation.y = WORLD.yaw;
@@ -2257,6 +2310,11 @@ function showScreen(id) {
   document.getElementById('hud').classList.toggle('active', id === null);
   document.getElementById('mobile-controls').classList.toggle('active', id === null && isTouch);
   updateCoinPills();
+}
+
+function syncOrientation() {
+  const portrait = window.innerHeight > window.innerWidth;
+  document.body.classList.toggle('portrait-touch', isTouch && portrait);
 }
 
 function updateCareer() {
@@ -2580,7 +2638,10 @@ document.getElementById('btn-settings-back').onclick = () => showScreen(settings
 if (setEls.sens) {
   setEls.sens.oninput = e => { S().sens = +e.target.value; persistSave(); syncSettingsUI(); };
   setEls.fov.oninput = e => { S().fov = +e.target.value; persistSave(); syncSettingsUI(); };
-  setEls.master.oninput = e => { S().volMaster = +e.target.value; persistSave(); applyAudioSettings(); syncSettingsUI(); };
+  setEls.master.oninput = e => { S().volMaster = +e.target.value; persistSave(); applyAudioSettings();
+syncOrientation();
+window.addEventListener('orientationchange', () => setTimeout(syncOrientation, 120));
+window.addEventListener('resize', syncOrientation); syncSettingsUI(); };
   setEls.sfx.oninput = e => { S().volSfx = +e.target.value; persistSave(); applyAudioSettings(); syncSettingsUI(); };
   setEls.music.oninput = e => { S().volMusic = +e.target.value; persistSave(); applyAudioSettings(); syncSettingsUI(); };
   document.getElementById('set-invert').onclick = () => { S().invertY = !S().invertY; persistSave(); syncSettingsUI(); };
