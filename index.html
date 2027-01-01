@@ -1344,6 +1344,7 @@ function buildLevel(levelNum) {
   WORLD.waveNum = 0;
   WORLD.betweenWaves = false;
   WORLD.nextWave = spawnWave;
+  WORLD.spawnExtra = (n) => { for (let k = 0; k < n; k++) spawnEnemy(500 + WORLD.enemies.length + k); };
   spawnWave();
 
   function spawnWave() {
@@ -1380,6 +1381,7 @@ function buildLevel(levelNum) {
     const enemy = {
       group, body, head, hpFill: hpBar.fill, hpGroup: hpBar.group,
       type, parts: model.parts, dead: false, removed: false, deathTimer: 0, deathDuration: 0.75,
+      phase: 1,
       walkPhase: Math.random() * 6.28,
       hp: maxHp, maxHp, boss, scale,
       speed: boss ? cfg.enemySpeed * 0.85 : cfg.enemySpeed * spMul * (0.85 + Math.random() * 0.3),
@@ -1503,6 +1505,18 @@ function damageEnemy(enemy, amount, isHead, hitPoint) {
   if (isHead) { WORLD.headshots++; showBanner('HEADSHOT!'); }
 
   const pct = Math.max(0, enemy.hp / enemy.maxHp);
+  if (enemy.boss && enemy.hp > 0) {
+    const wantPhase = pct > 0.66 ? 1 : pct > 0.33 ? 2 : 3;
+    if (wantPhase > (enemy.phase || 1)) {
+      enemy.phase = wantPhase;
+      enemy.speed *= 1.18;
+      enemy.dmg = Math.round(enemy.dmg * 1.2);
+      enemy.group.scale.setScalar(enemy.group.scale.x * 1.06);
+      spawnParticles(enemy.group.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xffd166, 26, 13, 0.16);
+      showBanner('BOSS PHASE ' + wantPhase);
+      if (WORLD.spawnExtra) WORLD.spawnExtra(wantPhase === 2 ? 2 : 3);
+    }
+  }
   enemy.hpFill.scale.x = Math.max(0.001, pct);
   enemy.hpFill.material.color.setHex(pct > 0.5 ? 0x22c55e : pct > 0.25 ? 0xf59e0b : 0xef4444);
 
@@ -1687,7 +1701,7 @@ function loop(now) {
 
     e.fireTimer -= dt;
     if (e.fireTimer <= 0 && dist < 38) {
-      e.fireTimer = WORLD.cfg.fireInterval * (0.8 + Math.random() * 0.5);
+      e.fireTimer = WORLD.cfg.fireInterval * (0.8 + Math.random() * 0.5) / (e.boss ? (1 + 0.35 * ((e.phase || 1) - 1)) : 1);
       const start = ep.clone().add(new THREE.Vector3(0, 1.35 * e.scale, 0));
       const dir = pPos.clone().sub(start).normalize();
       const m = new THREE.Mesh(
