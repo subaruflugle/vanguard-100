@@ -609,6 +609,15 @@ const SFX = (() => {
   let padFilter = null;
   let padGain = null;
   let mode = "normal";
+  let themeName = "Industrial";
+  // One music bed per theme: same engine, different root, scale and tempo
+  const THEME_MUSIC = {
+    Industrial: { root: 55,    steps: [1, 1, 1.189, 1, 1.335, 1, 1.122, 0.891], bpm: 122, bright: 1.0 },
+    Desert:     { root: 49,    steps: [1, 1.122, 1.335, 1, 1.498, 1.122, 1, 0.891], bpm: 108, bright: 0.8 },
+    Arctic:     { root: 65.41, steps: [1, 1.335, 1.498, 1.189, 1, 1.498, 1.335, 1.122], bpm: 96,  bright: 1.25 },
+    Neon:       { root: 58.27, steps: [1, 1.059, 1.498, 1, 1.782, 1.335, 1, 0.943], bpm: 136, bright: 1.1 },
+    Jungle:     { root: 46.25, steps: [1, 1.122, 1, 1.335, 1.189, 1, 1.498, 1.122], bpm: 114, bright: 0.9 }
+  };
 
   const unlock = () => {
     if (!ctx) return;
@@ -827,9 +836,10 @@ const SFX = (() => {
     if (ctx.state === "running") {
       const t = now();
       const s = step % 16;
+      const TM = THEME_MUSIC[themeName] || THEME_MUSIC.Industrial;
       const bassNotes = mode === "boss"
         ? [55, 58.27, 77.78, 55, 82.41, 58.27, 61.74, 51.91]
-        : [55, 55, 65.41, 55, 73.42, 55, 61.74, 49];
+        : TM.steps.map(m => +(TM.root * m).toFixed(2));
       if (mode === "boss" && (s === 6 || s === 11)) {
         tone("sawtooth", 155.6, 146.8, 0.22, 0.09 + intensity * 0.1, musicBus, t, "bandpass", 6);
       }
@@ -850,7 +860,8 @@ const SFX = (() => {
       }
       step++;
     }
-    const ms = Math.round(60000 / (122 + intensity * 22) / 4);
+    const TM2 = THEME_MUSIC[themeName] || THEME_MUSIC.Industrial;
+    const ms = Math.round(60000 / (TM2.bpm + intensity * 22) / 4);
     timer = setTimeout(tick, ms);
   };
 
@@ -874,6 +885,10 @@ const SFX = (() => {
     },
     setMode(m) {
       mode = m === "boss" ? "boss" : "normal";
+    },
+    setTheme(t) {
+      themeName = THEME_MUSIC[t] ? t : "Industrial";
+      if (padFilter && ctx) padFilter.frequency.setTargetAtTime(160 + intensity * 950 * THEME_MUSIC[themeName].bright, ctx.currentTime, 0.2);
     },
   };
 
@@ -1725,7 +1740,7 @@ function buildLevel(levelNum) {
   WORLD.waveNum = 0;
   WORLD.betweenWaves = false;
   WORLD.nextWave = spawnWave;
-  try { SFX.music.setMode(cfg.isBoss ? 'boss' : 'normal'); SFX.music.setIntensity(cfg.isBoss ? 0.8 : 0.45); } catch (e) {}
+  try { SFX.music.setTheme(cfg.theme.name); SFX.music.setMode(cfg.isBoss ? 'boss' : 'normal'); SFX.music.setIntensity(cfg.isBoss ? 0.8 : 0.45); } catch (e) {}
   WORLD.spawnExtra = (n) => { for (let k = 0; k < n; k++) spawnEnemy(500 + WORLD.enemies.length + k); };
   spawnWave();
   if (!save.seenTutorial && cfg.num <= 3) playTutorial();
