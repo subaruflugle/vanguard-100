@@ -1360,8 +1360,8 @@ function buildEnemyModel(type, scale, boss) {
   const trimColor = boss ? 0xffd166 : P.trim;
   const tag = (boss ? 'b' : '') + type;
 
-  const matArmor = eMat('armor' + tag, { color: armorColor, roughness: 0.62, metalness: 0.28, emissive: armorColor, emissiveIntensity: 0.1 });
-  const matTrim = eMat('trim' + tag, { color: trimColor, roughness: 0.34, metalness: 0.72, emissive: trimColor, emissiveIntensity: 0.16 });
+  const matArmor = eMat('armor' + tag, { color: armorColor, roughness: 0.66, metalness: 0.24, emissive: armorColor, emissiveIntensity: 0.08, envMapIntensity: 0.5 });
+  const matTrim = eMat('trim' + tag, { color: trimColor, roughness: 0.52, metalness: 0.4, emissive: trimColor, emissiveIntensity: 0.1, envMapIntensity: 0.55 });
   const matSuit = eMat('suit' + tag, { color: 0x141b24, roughness: 0.9, metalness: 0.1 });
   const matVisor = eMat('visor' + tag, { color: P.visor, roughness: 0.2, metalness: 0.4, emissive: P.visor, emissiveIntensity: 1.5 });
 
@@ -1374,7 +1374,7 @@ function buildEnemyModel(type, scale, boss) {
   torso.scale.set(1.25 * b, 1, 0.85 * b);
   torso.castShadow = true; torso.userData.part = 'body';
 
-  const chest = new THREE.Mesh(eGeo('chest', () => new THREE.SphereGeometry(0.2, 12, 8)), matTrim);
+  const chest = new THREE.Mesh(eGeo('chest', () => new THREE.SphereGeometry(0.2, 12, 8)), matArmor);
   chest.position.set(0, 1.38, 0.07);
   chest.scale.set(1.2 * b, 0.75, 0.7 * b);
   chest.castShadow = true; chest.userData.part = 'body';
@@ -1410,7 +1410,7 @@ function buildEnemyModel(type, scale, boss) {
   function limb(kind, side, pivotY, pivotX, len, rad, mat, capMat) {
     const pivot = new THREE.Group();
     pivot.position.set(pivotX, pivotY, 0);
-    const joint = new THREE.Mesh(eGeo('joint' + rad, () => new THREE.SphereGeometry(rad * 1.05, 10, 8)), capMat || mat);
+    const joint = new THREE.Mesh(eGeo('joint' + rad, () => new THREE.SphereGeometry(rad * 0.94, 10, 8)), capMat || mat);
     joint.castShadow = true;
     const seg = new THREE.Mesh(eGeo('limb' + len + rad, () => new THREE.CapsuleGeometry(rad, len, 4, 10)), mat);
     seg.position.y = -len / 2 - rad * 0.4;
@@ -1422,8 +1422,8 @@ function buildEnemyModel(type, scale, boss) {
   }
 
   // legs
-  const legL = limb('leg', 1, 0.9, 0.105 * b, 0.66, 0.078, matSuit, matSuit);
-  const legR = limb('leg', -1, 0.9, -0.105 * b, 0.66, 0.078, matSuit, matSuit);
+  const legL = limb('leg', 1, 0.9, 0.105 * b, 0.66, 0.078, matArmor, matSuit);
+  const legR = limb('leg', -1, 0.9, -0.105 * b, 0.66, 0.078, matArmor, matSuit);
   [legL, legR].forEach(lp => {
     const boot = new THREE.Mesh(eGeo('boot', () => new THREE.CapsuleGeometry(0.072, 0.13, 4, 8)), matArmor);
     boot.rotation.x = Math.PI / 2;
@@ -1458,7 +1458,7 @@ function buildEnemyModel(type, scale, boss) {
   plate(0.1 * b, 0.22, 0.12 * b, -0.235 * b, 1.06, 0.02, 0, 0);
   // knee pads
   [1, -1].forEach(sd => {
-    const knee = new THREE.Mesh(eGeo('knee', () => new THREE.SphereGeometry(0.075, 10, 8)), matTrim);
+    const knee = new THREE.Mesh(eGeo('knee', () => new THREE.SphereGeometry(0.062, 10, 8)), matArmor);
     knee.scale.set(1, 0.8, 1.1);
     knee.position.set(sd * 0.105 * b, 0.5, 0.075);
     knee.castShadow = true;
@@ -1481,6 +1481,41 @@ function buildEnemyModel(type, scale, boss) {
   gun.rotation.y = 0.12;
   gun.castShadow = true;
   group.add(gun);
+
+  // Class silhouettes: each type reads differently at 20 metres
+  if (type === 'heavy' || boss) {
+    // Exo pauldrons that break the shoulder line, heavy forearms, reactor on the back
+    [1, -1].forEach(sd => {
+      const pauldron = new THREE.Mesh(eGeo('pauldron', () => new THREE.BoxGeometry(0.19, 0.12, 0.24)), matTrim);
+      pauldron.position.set(sd * 0.29 * b, 1.5, 0);
+      pauldron.rotation.z = sd * -0.16;
+      pauldron.castShadow = true; pauldron.userData.part = 'body';
+      group.add(pauldron);
+      const forearm = new THREE.Mesh(eGeo('forearm', () => new THREE.CapsuleGeometry(0.075, 0.26, 4, 8)), matArmor);
+      forearm.position.set(sd * 0.235 * b, 1.02, 0.02);
+      forearm.castShadow = true; forearm.userData.part = 'body';
+      group.add(forearm);
+    });
+    const core = new THREE.Mesh(eGeo('core', () => new THREE.SphereGeometry(0.075, 10, 8)), matVisor);
+    core.position.set(0, 1.42, -0.22);
+    core.scale.set(1, 1, 0.6);
+    group.add(core);
+  } else if (type === 'runner') {
+    // Light frame: forward lean, blade vane on one forearm, no backpack
+    pack.visible = false;
+    [1, -1].forEach(sd => {
+      const vane = new THREE.Mesh(eGeo('vane', () => new THREE.BoxGeometry(0.03, 0.2, 0.09)), matTrim);
+      vane.position.set(sd * 0.245 * b, 1.06, 0.06);
+      vane.rotation.z = sd * 0.25;
+      vane.userData.part = 'body';
+      group.add(vane);
+    });
+    torso.rotation.x = 0.08;
+  }
+  // Small class light so enemies stay readable in dark themes
+  const beacon = new THREE.Mesh(eGeo('beacon', () => new THREE.SphereGeometry(0.035, 8, 6)), matVisor);
+  beacon.position.set(0, 1.3, 0.2);
+  group.add(beacon);
 
   group.add(torso, chest, pack, belt, head);
   group.scale.setScalar(scale);
